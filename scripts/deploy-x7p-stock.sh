@@ -72,6 +72,20 @@ stage_and_upload() {
     cp -f "${BUILD_DIR}/miniapp_cli" "${tmp_stage}/bin/"
     cp -f "${PROFILE_JSON}" "${tmp_stage}/device_profile.json"
 
+    if [[ "${X7P_SKIP_GPU_RUNTIME:-0}" != "1" ]]; then
+        local gpu_rt="${X7P_GPU_RUNTIME_DIR:-${REPO_ROOT}/build/x7p-gpu-runtime}"
+        if [[ ! -f "${gpu_rt}/bin/weston" ]] && [[ -x "${SCRIPT_DIR}/stage-x7p-gpu-runtime.sh" ]]; then
+            "${SCRIPT_DIR}/stage-x7p-gpu-runtime.sh"
+        fi
+        if [[ ! -f "${gpu_rt}/bin/weston" ]]; then
+            echo "[!] Missing X7P GPU runtime at ${gpu_rt}. Run scripts/stage-x7p-gpu-runtime.sh first." >&2
+            exit 1
+        fi
+        cp -rL "${gpu_rt}" "${tmp_stage}/gpu-runtime"
+        chmod 0755 "${tmp_stage}/gpu-runtime/bin/weston"
+        find "${tmp_stage}/gpu-runtime" -type f \( -name '*.so' -o -name '*.so.*' \) -exec chmod 0755 {} +
+    fi
+
     cat > "${tmp_stage}/bin/openfalcon-ctl" <<'EOF'
 #!/bin/sh
 set -e
@@ -86,7 +100,10 @@ stop_stock_dictpen() {
     for pid in $(ps -ef | awk '/\/usr\/bin\/runDictPen/ && !/guardian_run/ && !/awk/ {print $1}'); do
         kill -9 "$pid" 2>/dev/null || true
     done
+    killall -TERM miniapp 2>/dev/null || true
+    sleep 0.2
     killall -9 miniapp 2>/dev/null || true
+    killall -9 weston 2>/dev/null || true
     rm -f "${OF_SOCK}"
 }
 
@@ -109,7 +126,10 @@ case "${1:-status}" in
         echo "OpenFalcon started (PID=$!, log=${OF_LOG}, socket=${OF_SOCK})"
         ;;
     stop)
+        killall -TERM miniapp 2>/dev/null || true
+        sleep 0.2
         killall -9 miniapp 2>/dev/null || true
+        killall -9 weston 2>/dev/null || true
         rm -f "${OF_SOCK}" /var/run/miniapp-dbg.socket.real
         echo "OpenFalcon stopped."
         ;;

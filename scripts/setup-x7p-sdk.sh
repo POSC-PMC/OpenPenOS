@@ -39,6 +39,14 @@ if [ -f "${STAMP_FILE}" ] && \
    [ -f "${DEPS_DIR}/include/jpeglib.h" ] && \
    [ -f "${DEPS_DIR}/include/xf86drmMode.h" ] && \
    [ -f "${DEPS_DIR}/include/tslib.h" ]; then
+    GPU_AMR_ZIP="${X7P_GPU_AMR_ZIP:-${ROOT_DIR}/../8001237796221269.1_1_2.amr.zip}"
+    if [ -f "${GPU_AMR_ZIP}" ] && { \
+       [ ! -f "${DEPS_DIR}/include/wayland-client.h" ] || \
+       [ ! -f "${DEPS_DIR}/lib/libwayland-egl.so" ] || \
+       [ ! -f "${ROOT_DIR}/build/x7p-gpu-runtime/bin/weston" ]; }; then
+        X7P_GPU_AMR_ZIP="${GPU_AMR_ZIP}" X7P_DEPS_DIR="${DEPS_DIR}" X7P_SYSROOT="${SYSROOT}" \
+            "${ROOT_DIR}/scripts/stage-x7p-gpu-runtime.sh"
+    fi
     echo "[x7p-sdk] Already ready at ${SYSROOT} and ${DEPS_DIR}"
     exit 0
 fi
@@ -641,6 +649,11 @@ meson setup "${SRC_DIR}/build-cairo" "${CAIRO_SRC}" \
 ninja -C "${SRC_DIR}/build-cairo" install >/dev/null
 
 rm -rf "${SRC_DIR}"
+GPU_AMR_ZIP="${X7P_GPU_AMR_ZIP:-${ROOT_DIR}/../8001237796221269.1_1_2.amr.zip}"
+if [ -f "${GPU_AMR_ZIP}" ]; then
+    X7P_GPU_AMR_ZIP="${GPU_AMR_ZIP}" X7P_DEPS_DIR="${DEPS_DIR}" X7P_SYSROOT="${SYSROOT}" \
+        "${ROOT_DIR}/scripts/stage-x7p-gpu-runtime.sh"
+fi
 touch "${STAMP_FILE}"
 echo "[x7p-sdk] Complete! Static archives in ${DEPS_DIR}/lib:"
 ls -lh "${DEPS_DIR}/lib/"*.a
