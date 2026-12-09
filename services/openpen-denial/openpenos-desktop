@@ -1,0 +1,163 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# OpenPenOS Desktop Environment Manager (OpenFalcon <-> Denial live switcher & boot selector)
+set -eu
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+DENIAL_ROOT="${DENIAL_ROOT:-/mnt/userdisk/denial}"
+TOUCH_RULE="/run/udev/rules.d/99-openpenos-denial-touch.rules"
+
+denial_is_installed() {
+    _dcur="$(readlink -f "${DENIAL_ROOT}/current" 2>/dev/null || true)"
+    [ -n "${_dcur}" ] && [ -x "${_dcur}/run-denial-openpenos.sh" ] && [ -x "${_dcur}/deniald" ]
+}
+
+denial_version() {
+    _dcur="$(readlink -f "${DENIAL_ROOT}/current" 2>/dev/null || true)"
+    if [ -n "${_dcur}" ] && [ -r "${_dcur}/openpenos-release-version" ]; then
+        head -n 1 "${_dcur}/openpenos-release-version" | tr -d '\r\n"'
+        return 0
+    fi
+    if [ -n "${_dcur}" ] && [ -r "${_dcur}/release.json" ]; then
+        sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${_dcur}/release.json" | head -n 1
+        return 0
+    fi
+    printf '%s\n' ""
+}
+
+get_default_desktop() {
+    val="$(load_sys_cfg desktop_env 2>/dev/null || true)"
+    case "${val}" in
+        denial) printf '%s\n' "denial" ;;
+        *)      printf '%s\n' "openfalcon" ;;
+    esac
+}
+
+get_current_desktop() {
+    if systemctl is-active --quiet openpenos-denial.service 2>/dev/null; then
+        printf '%s\n' "denial"
+    elif systemctl is-active --quiet openpenos-miniapp.service 2>/dev/null || \
+         systemctl is-active --quiet openpenos-weston.service 2>/dev/null; then
+        printf '%s\n' "openfalcon"
+    else
+        printf '%s\n' "none"
+    fi
+}
+
+detect_touch_matrix() {
+    if tr -d '\0' </proc/device-tree/compatible 2>/dev/null | grep -q "youdao,p5"; then
+        # P5: 480x960 scanout, 266x960 visible strip at x=107 -> 480/266, -107/266
+        printf '%s\n' "1.8045112782 0 -0.4022556391 0 1 0"
+    else
+        # X3S: 480x800 scanout, 254x800 visible strip at x=113 -> 480/254, -113/254
+        printf '%s\n' "1.8897637795 0 -0.4448818898 0 1 0"
+    fi
+}
+
+apply_touch_calibration() {
+    mode="${1:-disable}"
+    mkdir -p /run/udev/rules.d
+    if [ "${mode}" = "enable" ]; then
+        matrix="$(detect_touch_matrix)"
+        cat > "${TOUCH_RULE}.tmp" <<EOF
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="${matrix}"
+EOF
+        mv -f "${TOUCH_RULE}.tmp" "${TOUCH_RULE}"
+    else
+        rm -f "${TOUCH_RULE}" "${TOUCH_RULE}.tmp"
+    fi
+    udevadm control --reload-rules 2>/dev/null || true
+    for ev in /sys/class/input/event*; do
+        [ -d "${ev}" ] || continue
+        udevadm trigger --action=change "${ev}" 2>/dev/null || true
+    done
+    udevadm settle --timeout=2 2>/dev/null || true
+}
+
+cmd="${1:-status}"
+shift || true
+
+case "${cmd}" in
+    status)
+        cur="$(get_current_desktop)"
+        def="$(get_default_desktop)"
+        if denial_is_installed; then
+            inst="true"
+            ver="$(denial_version)"
+        else
+            inst="false"
+            ver=""
+        fi
+        printf '{"current":"%s","defaultDesktop":"%s","denialInstalled":%s,"denialVersion":"%s","denialRoot":"%s"}\n' \
+            "${cur}" "${def}" "${inst}" "${ver}" "${DENIAL_ROOT}"
+        ;;
+
+    set-default)
+        target="${1:-}"
+        case "${target}" in
+            openfalcon)
+                save_sys_cfg desktop_env openfalcon
+                ;;
+            denial)
+                if ! denial_is_installed; then
+                    echo "ERROR: Denial desktop is not installed under ${DENIAL_ROOT}" >&2
+                    exit 1
+                fi
+                save_sys_cfg desktop_env denial
+                ;;
+            *)
+                echo "usage: openpenos-desktop set-default <openfalcon|denial>" >&2
+                exit 2
+                ;;
+        esac
+        sync
+        ;;
+
+    switch)
+        target="${1:-}"
+        persist="${2:-}"
+        case "${target}" in
+            openfalcon)
+                if [ "${persist}" = "--persist" ]; then
+                    save_sys_cfg desktop_env openfalcon
+                    sync
+                fi
+                systemctl start --no-block openpenos-weston.service openpenos-miniapp.service
+                ;;
+            denial)
+                if ! denial_is_installed; then
+                    echo "ERROR: Denial desktop is not installed under ${DENIAL_ROOT}" >&2
+                    exit 1
+                fi
+                if [ "${persist}" = "--persist" ]; then
+                    save_sys_cfg desktop_env denial
+                    sync
+                fi
+                systemctl start --no-block openpenos-denial.service
+                ;;
+            *)
+                echo "usage: openpenos-desktop switch <openfalcon|denial> [--persist]" >&2
+                exit 2
+                ;;
+        esac
+        ;;
+
+    autostart)
+        def="$(get_default_desktop)"
+        if [ "${def}" = "denial" ] && denial_is_installed; then
+            exec systemctl start --no-block openpenos-denial.service
+        else
+            exec systemctl start --no-block openpenos-weston.service openpenos-miniapp.service
+        fi
+        ;;
+
+    touch-calibration)
+        apply_touch_calibration "${1:-disable}"
+        ;;
+
+    *)
+        echo "usage: openpenos-desktop <status|set-default|switch|autostart|touch-calibration>" >&2
+        exit 2
+        ;;
+esac

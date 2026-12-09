@@ -34,7 +34,7 @@ cleanup_mounts() {
 }
 trap cleanup_mounts EXIT
 
-PKGS="systemd,systemd-sysv,systemd-timesyncd,udev,dbus,kmod,procps,iproute2,iputils-ping,openssh-server,alsa-utils,ffmpeg,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,gstreamer1.0-alsa,gstreamer1.0-libav,glib-networking,i2c-tools,evtest,v4l-utils,libdrm-tests,iw,wpasupplicant,wireless-regdb,bluez,rfkill,less,nano,ca-certificates,curl,weston,seatd,libseat1,libgl1-mesa-dri,libegl-mesa0,libgles2-mesa,mesa-utils-bin,libcairo2,libpangocairo-1.0-0,libpng16-16,libjpeg62-turbo,libwebp7,libcurl4,libsqlite3-0,libopencv-video406,libopencv-calib3d406,libopencv-features2d406,libopencv-imgproc406,libopencv-core406,fonts-wqy-microhei"
+PKGS="systemd,systemd-sysv,systemd-timesyncd,udev,dbus,kmod,procps,iproute2,iputils-ping,openssh-server,alsa-utils,libasound2-plugins,pulseaudio,pulseaudio-utils,pulseaudio-module-bluetooth,upower,ffmpeg,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,gstreamer1.0-alsa,gstreamer1.0-libav,glib-networking,i2c-tools,evtest,v4l-utils,libdrm-tests,iw,wpasupplicant,wireless-regdb,bluez,rfkill,less,nano,ca-certificates,curl,weston,seatd,libseat1,libgl1-mesa-dri,libegl-mesa0,libgles2-mesa,mesa-utils-bin,libcairo2,libpangocairo-1.0-0,libpng16-16,libjpeg62-turbo,libwebp7,libcurl4,libsqlite3-0,libopencv-video406,libopencv-calib3d406,libopencv-features2d406,libopencv-imgproc406,libopencv-core406,fonts-wqy-microhei"
 
 if [ ! -x "${STAGE_DIR}/bin/bash" ]; then
     rm -rf "${STAGE_DIR}"
@@ -719,7 +719,8 @@ EOF
 cat > "${STAGE_DIR}/etc/systemd/system/openpenos-weston.service" << 'EOF'
 [Unit]
 Description=OpenPenOS Pure-Black Rotated Weston Compositor (Mali-G52 GLES2)
-After=systemd-user-sessions.service dbus.service
+After=systemd-user-sessions.service dbus.service openpenos-denial.service
+Conflicts=openpenos-denial.service
 
 [Service]
 Type=simple
@@ -894,8 +895,69 @@ RestartSec=1
 WantedBy=multi-user.target
 EOF
 
+# 6c. Install OpenPenOS Dual-Desktop Switcher & Denial Session Supervisor
+install -d "${STAGE_DIR}/usr/local/sbin"
+if [ -x "${ROOT_DIR}/build/openpen-denial-aarch64/openpenos-denial-session" ]; then
+    install -m 0755 "${ROOT_DIR}/build/openpen-denial-aarch64/openpenos-denial-session" \
+        "${STAGE_DIR}/usr/local/sbin/openpenos-denial-session"
+fi
+if [ -f "${ROOT_DIR}/services/openpen-denial/openpenos-desktop" ]; then
+    install -m 0755 "${ROOT_DIR}/services/openpen-denial/openpenos-desktop" \
+        "${STAGE_DIR}/usr/local/sbin/openpenos-desktop"
+fi
+
+cat > "${STAGE_DIR}/etc/systemd/system/openpenos-denial.service" << 'EOF'
+[Unit]
+Description=OpenPenOS Second Desktop: Denial Compositor & Flutter Shell (Panfrost GLES)
+After=systemd-user-sessions.service dbus.service openpenos-hw-init.service openpenos-wifi.service openpenos-weston.service openpenos-miniapp.service
+Wants=dbus.service upower.service
+Conflicts=openpenos-weston.service openpenos-miniapp.service
+OnFailure=openpenos-desktop-fallback.service
+StartLimitIntervalSec=25
+StartLimitBurst=2
+
+[Service]
+Type=simple
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=TZ=Asia/Shanghai
+ExecStartPre=/usr/local/sbin/openpenos-desktop touch-calibration enable
+ExecStart=/bin/sh -c 'cur="$(readlink -f /mnt/userdisk/denial/current)"; exec /bin/bash "$cur/run-denial-openpenos.sh" "$cur" /mnt/userdisk/denial desktop'
+ExecStopPost=-/usr/local/sbin/openpenos-desktop touch-calibration disable
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > "${STAGE_DIR}/etc/systemd/system/openpenos-desktop-fallback.service" << 'EOF'
+[Unit]
+Description=OpenPenOS Automatic Fallback to OpenFalcon Desktop on Denial Failure
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openpenos-desktop switch openfalcon
+EOF
+
+cat > "${STAGE_DIR}/etc/systemd/system/openpenos-desktop-autostart.service" << 'EOF'
+[Unit]
+Description=OpenPenOS Default Desktop Environment Autostart Selector
+After=systemd-user-sessions.service dbus.service openpenos-hw-init.service openpenos-wifi.service
+Wants=dbus.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/openpenos-desktop autostart
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 mkdir -p "${STAGE_DIR}/etc/systemd/system/sysinit.target.wants" "${STAGE_DIR}/etc/systemd/system/sockets.target.wants"
-rm -f "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/wpa_supplicant.service"
+rm -f "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/wpa_supplicant.service" \
+      "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/openpenos-weston.service" \
+      "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/openpenos-miniapp.service"
 ln -sf /lib/systemd/system/systemd-networkd.service \
     "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/systemd-networkd.service"
 ln -sf /lib/systemd/system/systemd-networkd.socket \
@@ -908,12 +970,10 @@ ln -sf /etc/systemd/system/openpenos-usb-gadget.service \
     "${STAGE_DIR}/etc/systemd/system/sysinit.target.wants/openpenos-usb-gadget.service"
 ln -sf /etc/systemd/system/openpenos-hw-init.service \
     "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/openpenos-hw-init.service"
-ln -sf /etc/systemd/system/openpenos-weston.service \
-    "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/openpenos-weston.service"
 ln -sf /etc/systemd/system/openpenos-aid.service \
     "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/openpenos-aid.service"
-ln -sf /etc/systemd/system/openpenos-miniapp.service \
-    "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/openpenos-miniapp.service"
+ln -sf /etc/systemd/system/openpenos-desktop-autostart.service \
+    "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants/openpenos-desktop-autostart.service"
 
 for unit in apt-daily.timer apt-daily-upgrade.timer e2scrub_all.timer fstrim.timer systemd-networkd-wait-online.service; do
     ln -sf /dev/null "${STAGE_DIR}/etc/systemd/system/${unit}"

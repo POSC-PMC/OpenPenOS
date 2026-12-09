@@ -1,9 +1,9 @@
 BOARD ?= youdao-x3s
 JOBS  ?= $(shell nproc)
 
-.PHONY: all bootstrap sysroot kernel dtb bootmenu ramboot boot_b openfalcon aid rootfs clean
+.PHONY: all bootstrap sysroot kernel dtb bootmenu ramboot boot_b openfalcon aid denial deploy-denial rootfs clean
 
-all: kernel bootmenu ramboot boot_b openfalcon aid
+all: kernel bootmenu ramboot boot_b openfalcon aid denial
 
 bootstrap:
 	./scripts/bootstrap.sh
@@ -36,7 +36,13 @@ aid: sysroot
 	./scripts/setup-openpen-ai.sh
 	$(MAKE) -C services/openpen-aid -j$(JOBS) TARGET=aarch64
 
-rootfs: openfalcon aid
+denial: sysroot
+	$(MAKE) -C services/openpen-denial -j$(JOBS) SYSROOT=$(CURDIR)/build/bookworm-sysroot
+
+deploy-denial: denial
+	./scripts/deploy-denial.sh
+
+rootfs: openfalcon aid denial
 	BOARD=$(BOARD) ./rootfs/build-debian-rootfs.sh
 
 clean:
