@@ -8,6 +8,7 @@
 #include <drm/drm_mode.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <linux/kexec.h>
 #include <linux/reboot.h>
 #include <linux/watchdog.h>
@@ -342,6 +343,11 @@ static void arm_hardware_watchdog(int timeout_sec)
 
 static void quiesce_hardware_for_kexec(void)
 {
+	signal(SIGHUP, SIG_IGN);
+	signal(SIGPIPE, SIG_IGN);
+	signal(SIGTERM, SIG_IGN);
+	setsid();
+
 	write_sysfs_str("/sys/class/leds/scan-white/brightness", "0");
 	write_sysfs_str("/sys/class/leds/scan-ir/brightness", "0");
 	write_sysfs_str("/sys/kernel/config/usb_gadget/rockchip/UDC", "\n");
@@ -368,8 +374,45 @@ static void quiesce_hardware_for_kexec(void)
 	usleep(50000);
 }
 
+static int dt_has_compatible(const char *needle)
+{
+	int fd = open("/proc/device-tree/compatible", O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+
+	char buf[256];
+	ssize_t n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0)
+		return 0;
+	buf[n] = '\0';
+
+	size_t off = 0;
+	while (off < (size_t)n) {
+		const char *entry = buf + off;
+		size_t len = strlen(entry);
+		if (len > 0 && strcmp(entry, needle) == 0)
+			return 1;
+		off += len + 1;
+	}
+	return 0;
+}
+
 int openpen_kexec_to_stock(const char *fit_override_path, int dry_run)
 {
+	if (dt_has_compatible("youdao,p5")) {
+		if (dry_run) {
+			log_msg("Zero-flash P5: dry-run return-to-stock (hardware reboot) OK.");
+			return 0;
+		}
+		log_msg("Zero-flash P5: rebooting cleanly into untouched Stock Youdao OS...");
+		sync();
+		umount("/mnt/userdisk");
+		syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+			LINUX_REBOOT_CMD_RESTART, NULL);
+		return -1;
+	}
+
 	void *kern_buf = NULL, *raw_dtb = NULL, *patched_dtb = NULL;
 	size_t kern_len = 0, raw_dtb_len = 0, patched_dtb_len = 0;
 	char fit_src[256] = { 0 };
@@ -518,7 +561,7 @@ static int read_whole_file(const char *path, void **out_buf, size_t *out_raw_len
 
 static int patch_openpenos_dtb(const void *raw_dtb, size_t raw_len,
 			       uint64_t initrd_start, uint64_t initrd_end,
-			       void **out_dtb, size_t *out_len)
+			       int is_p5, void **out_dtb, size_t *out_len)
 {
 	size_t cap = ALIGN_UP(raw_len + 16384, PAGE_SZ);
 	void *fdt = calloc(1, cap);
@@ -568,6 +611,12 @@ static int patch_openpenos_dtb(const void *raw_dtb, size_t raw_len,
 	if (its_off >= 0)
 		fdt_setprop_string(fdt, its_off, "status", "disabled");
 
+	if (is_p5) {
+		/* Keep Stock 4.19 active GICv3 LPI tables reserved across 6.1 -> 6.1 kexec */
+		fdt_add_mem_rsv(fdt, 0x00a20000ULL, 0x00060000ULL);
+		fdt_add_mem_rsv(fdt, 0x3d500000ULL, 0x00180000ULL);
+	}
+
 	int chosen_off = fdt_path_offset(fdt, "/chosen");
 	if (chosen_off < 0)
 		chosen_off = fdt_add_subnode(fdt, 0, "chosen");
@@ -614,6 +663,17 @@ int openpen_kexec_to_openpenos(const char *boot_dir_override, int dry_run)
 		"/userdisk/.openpenos_boot",
 	};
 
+	char compat[64] = { 0 };
+	{
+		int cfd = open("/proc/device-tree/compatible", O_RDONLY | O_CLOEXEC);
+		if (cfd >= 0) {
+			ssize_t unused = read(cfd, compat, sizeof(compat) - 1);
+			(void)unused;
+			close(cfd);
+		}
+	}
+	int is_p5 = (strncmp(compat, "youdao,p5", 9) == 0);
+
 	const char *chosen_dir = NULL;
 	char img_path[512], dtb_path[512], initrd_path[512];
 
@@ -621,8 +681,17 @@ int openpen_kexec_to_openpenos(const char *boot_dir_override, int dry_run)
 		if (!dirs[i] || !dirs[i][0])
 			continue;
 		snprintf(img_path, sizeof(img_path), "%s/Image", dirs[i]);
-		snprintf(dtb_path, sizeof(dtb_path), "%s/rk3566-youdao-x3s.dtb", dirs[i]);
 		snprintf(initrd_path, sizeof(initrd_path), "%s/initramfs.cpio.gz", dirs[i]);
+		if (is_p5) {
+			snprintf(dtb_path, sizeof(dtb_path), "%s/rk3566-youdao-p5.dtb", dirs[i]);
+		} else {
+			snprintf(dtb_path, sizeof(dtb_path), "%s/rk3566-youdao-x3s.dtb", dirs[i]);
+			if (access(dtb_path, R_OK) != 0) {
+				snprintf(dtb_path, sizeof(dtb_path), "%s/rk3566-youdao-p5.dtb", dirs[i]);
+				if (access(dtb_path, R_OK) == 0)
+					is_p5 = 1;
+			}
+		}
 		if (access(img_path, R_OK) == 0 && access(dtb_path, R_OK) == 0) {
 			chosen_dir = dirs[i];
 			break;
@@ -639,15 +708,7 @@ int openpen_kexec_to_openpenos(const char *boot_dir_override, int dry_run)
 	 * Use kernel-native SYS_kexec_file_load (IND_DONE direct cpu_soft_restart +
 	 * of_kexec_alloc_and_setup_fdt preserving exact live /memory & reservations).
 	 */
-	{
-		char compat[64] = { 0 };
-		int cfd = open("/proc/device-tree/compatible", O_RDONLY | O_CLOEXEC);
-		if (cfd >= 0) {
-			ssize_t unused = read(cfd, compat, sizeof(compat) - 1);
-			(void)unused;
-			close(cfd);
-		}
-		if (strncmp(compat, "youdao,x3s", 10) == 0) {
+	if (strncmp(compat, "youdao,x3s", 10) == 0) {
 			int kfd = open(img_path, O_RDONLY | O_CLOEXEC);
 			int ifd = open(initrd_path, O_RDONLY | O_CLOEXEC);
 			if (kfd >= 0) {
@@ -693,7 +754,6 @@ int openpen_kexec_to_openpenos(const char *boot_dir_override, int dry_run)
 					 errno, strerror(errno));
 				log_msg(warn);
 			}
-		}
 	}
 
 	void *kern_buf = NULL, *raw_dtb = NULL, *initrd_buf = NULL, *patched_dtb = NULL;
@@ -744,7 +804,7 @@ int openpen_kexec_to_openpenos(const char *boot_dir_override, int dry_run)
 	if (patch_openpenos_dtb(raw_dtb, dtb_raw,
 				has_initrd ? initrd_phys : 0,
 				has_initrd ? (initrd_phys + initrd_raw) : 0,
-				&patched_dtb, &patched_dtb_len) < 0) {
+				is_p5, &patched_dtb, &patched_dtb_len) < 0) {
 		log_msg("ERROR: Failed patching OpenPenOS 6.1 DTB");
 		free(kern_buf);
 		free(raw_dtb);

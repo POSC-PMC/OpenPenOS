@@ -47,25 +47,50 @@ make -C "${KERNEL_SRC}" O="${BUILD_DIR}" INSTALL_MOD_PATH="${OUT_DIR}/modules" I
 
 KREL="$(make -s -C "${KERNEL_SRC}" O="${BUILD_DIR}" kernelrelease)"
 
-# Build and install OpenPenOS out-of-tree hardware drivers
-for drv_dir in "${ROOT_DIR}/drivers/touchscreen" "${ROOT_DIR}/drivers/camera"; do
-    if [ -f "${drv_dir}/Makefile" ]; then
-        echo "[kernel] Building out-of-tree driver $(basename "${drv_dir}")..."
-        make -C "${drv_dir}" KDIR="${BUILD_DIR}" clean >/dev/null 2>&1 || true
-        make -C "${drv_dir}" KDIR="${BUILD_DIR}" -j"${JOBS}"
-        make -C "${BUILD_DIR}" M="${drv_dir}" \
-            INSTALL_MOD_PATH="${OUT_DIR}/modules" INSTALL_MOD_STRIP=1 modules_install >/dev/null
-        make -C "${drv_dir}" KDIR="${BUILD_DIR}" clean >/dev/null 2>&1 || true
-    fi
-done
+# Build and install OpenPenOS out-of-tree hardware drivers for X3S
+if [ "${BOARD}" = "youdao-x3s" ]; then
+    for drv_dir in "${ROOT_DIR}/drivers/touchscreen" "${ROOT_DIR}/drivers/camera"; do
+        if [ -f "${drv_dir}/Makefile" ]; then
+            echo "[kernel] Building out-of-tree driver $(basename "${drv_dir}")..."
+            make -C "${drv_dir}" KDIR="${BUILD_DIR}" clean >/dev/null 2>&1 || true
+            make -C "${drv_dir}" KDIR="${BUILD_DIR}" -j"${JOBS}"
+            make -C "${BUILD_DIR}" M="${drv_dir}" \
+                INSTALL_MOD_PATH="${OUT_DIR}/modules" INSTALL_MOD_STRIP=1 modules_install >/dev/null
+            make -C "${drv_dir}" KDIR="${BUILD_DIR}" clean >/dev/null 2>&1 || true
+        fi
+    done
 
-if [ -f "${ROOT_DIR}/sources/rtl8723ds/Makefile" ]; then
-    echo "[kernel] Building out-of-tree RTL8723DS SDIO Wi-Fi driver..."
-    make -C "${ROOT_DIR}/sources/rtl8723ds" -j"${JOBS}" \
-        ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
-        KCFLAGS="-Wno-error" KSRC="${BUILD_DIR}" modules
-    make -C "${BUILD_DIR}" M="${ROOT_DIR}/sources/rtl8723ds" \
-        INSTALL_MOD_PATH="${OUT_DIR}/modules" INSTALL_MOD_STRIP=1 modules_install >/dev/null
+    if [ -f "${ROOT_DIR}/sources/rtl8723ds/Makefile" ]; then
+        echo "[kernel] Building out-of-tree RTL8723DS SDIO Wi-Fi driver..."
+        make -C "${ROOT_DIR}/sources/rtl8723ds" -j"${JOBS}" \
+            ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            KCFLAGS="-Wno-error" KSRC="${BUILD_DIR}" modules
+        make -C "${BUILD_DIR}" M="${ROOT_DIR}/sources/rtl8723ds" \
+            INSTALL_MOD_PATH="${OUT_DIR}/modules" INSTALL_MOD_STRIP=1 modules_install >/dev/null
+    fi
+elif [ "${BOARD}" = "youdao-p5" ]; then
+    for drv_dir in "${ROOT_DIR}/drivers/camera" "${ROOT_DIR}/drivers/input"; do
+        if [ -f "${drv_dir}/Makefile" ]; then
+            echo "[kernel] Building out-of-tree driver $(basename "${drv_dir}")..."
+            make -C "${drv_dir}" BOARD="${BOARD}" KDIR="${BUILD_DIR}" clean >/dev/null 2>&1 || true
+            make -C "${drv_dir}" BOARD="${BOARD}" KDIR="${BUILD_DIR}" -j"${JOBS}"
+            make -C "${BUILD_DIR}" M="${drv_dir}" \
+                INSTALL_MOD_PATH="${OUT_DIR}/modules" INSTALL_MOD_STRIP=1 modules_install >/dev/null
+            make -C "${drv_dir}" BOARD="${BOARD}" KDIR="${BUILD_DIR}" clean >/dev/null 2>&1 || true
+        fi
+    done
+
+    if [ -f "${ROOT_DIR}/sources/bes2600/bes2600/Makefile" ]; then
+        echo "[kernel] Building out-of-tree BES2600 SDIO Wi-Fi/BT driver..."
+        make -C "${ROOT_DIR}/sources/bes2600/bes2600" \
+            KERN_DIR="${BUILD_DIR}" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- clean >/dev/null 2>&1 || true
+        make -C "${ROOT_DIR}/sources/bes2600/bes2600" -j"${JOBS}" \
+            KERN_DIR="${BUILD_DIR}" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- modules
+        make -C "${BUILD_DIR}" M="${ROOT_DIR}/sources/bes2600/bes2600" \
+            INSTALL_MOD_PATH="${OUT_DIR}/modules" INSTALL_MOD_STRIP=1 modules_install >/dev/null
+        make -C "${ROOT_DIR}/sources/bes2600/bes2600" \
+            KERN_DIR="${BUILD_DIR}" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- clean >/dev/null 2>&1 || true
+    fi
 fi
 
 if command -v depmod >/dev/null 2>&1; then

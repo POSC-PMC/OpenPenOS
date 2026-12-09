@@ -76,6 +76,7 @@ mount -t configfs none /sys/kernel/config 2>/dev/null || true
 mount -t pstore pstore /sys/fs/pstore 2>/dev/null || true
 mount -t tmpfs tmpfs /run
 mount -t tmpfs tmpfs /tmp
+/bin/busybox ifconfig lo 127.0.0.1 up 2>/dev/null || true
 
 log_msg() {
     echo "<6>[openpenos-init] $*" > /dev/kmsg 2>/dev/null || true
@@ -98,7 +99,13 @@ done
 
 start_fallback_adb() {
     log_msg "Entering initramfs fallback ADB rescue mode..."
+    if [ -x /usr/bin/openpenboot ]; then
+        /usr/bin/openpenboot --demo --timeout 3 >/tmp/openpenboot.log 2>&1 || true
+    fi
     SERIAL="2BB0600001918269"
+    if grep -q "androidboot.serialno=" /proc/cmdline 2>/dev/null; then
+        SERIAL="$(sed -n 's/.*androidboot.serialno=\([^ ]*\).*/\1/p' /proc/cmdline)"
+    fi
     G="/sys/kernel/config/usb_gadget/rockchip"
     mkdir -p "${G}" "${G}/strings/0x409" "${G}/configs/b.1/strings/0x409" "${G}/functions/ffs.adb"
     echo 0x2207 > "${G}/idVendor"
@@ -106,12 +113,13 @@ start_fallback_adb() {
     echo 0x0310 > "${G}/bcdDevice"
     echo 0x0200 > "${G}/bcdUSB"
     echo "OpenPenOS" > "${G}/strings/0x409/manufacturer"
-    echo "X3S-Initramfs-Rescue" > "${G}/strings/0x409/product"
+    echo "OpenPenOS-Initramfs-Rescue" > "${G}/strings/0x409/product"
     echo "${SERIAL}" > "${G}/strings/0x409/serialnumber"
     echo "adb" > "${G}/configs/b.1/strings/0x409/configuration"
     ln -sf "${G}/functions/ffs.adb" "${G}/configs/b.1/ffs.adb"
     mount -t functionfs adb /dev/usb-ffs/adb
-    LD_LIBRARY_PATH=/lib64 /usr/bin/adbd &
+    /bin/busybox ifconfig lo 127.0.0.1 up 2>/dev/null || true
+    ADB_EXTERNAL_STORAGE=/mnt/userdisk LD_LIBRARY_PATH=/lib64 /usr/bin/adbd &
     for _ in $(seq 1 40); do
         [ -e /dev/usb-ffs/adb/ep1 ] && break
         sleep 0.1
@@ -123,13 +131,57 @@ start_fallback_adb() {
     else
         log_msg "ERROR: No UDC found in /sys/class/udc!"
     fi
-    sleep 20
+    sleep 1
+    {
+        uname -a
+        echo "--- openpenboot.log ---"
+        cat /tmp/openpenboot.log 2>/dev/null || true
+        echo "--- adb.log ---"
+        cat /tmp/adb.log 2>/dev/null || true
+        ls -la /dev/usb-ffs/adb 2>/dev/null || true
+        echo "--- UDC ---"
+        ls -l /sys/class/udc 2>/dev/null || true
+        cat "${G}/UDC" 2>/dev/null || true
+        grep -H . /sys/class/udc/*/state 2>/dev/null || true
+        echo "--- DRM DSI ---"
+        grep -H . /sys/class/drm/card*-DSI-1/status /sys/class/drm/card*-DSI-1/modes 2>/dev/null || true
+        echo "--- INPUT ---"
+        cat /proc/bus/input/devices 2>/dev/null || true
+        echo "--- ASOUND ---"
+        cat /proc/asound/cards 2>/dev/null || true
+        echo "--- DMESG TAIL ---"
+        dmesg | tail -n 80
+    } > /mnt/userdisk/.openpenos_rescue_diag.log 2>&1 || true
+    sync
+    if grep -q "openpenos.rescue=1" /proc/cmdline; then
+        log_msg "Rescue shell active (30s window; touch /tmp/hold_rescue to hold indefinitely)..."
+        for _ in $(seq 1 30); do
+            [ -f /tmp/hold_rescue ] && break
+            sleep 1
+        done
+        while [ -f /tmp/hold_rescue ]; do
+            sleep 2
+        done
+    else
+        sleep 20
+    fi
     reboot -f
 }
 
-# Wait up to 8s for userdisk partition (mmcblk1p14 or mmcblk0p14)
+# Wait up to 8s for userdisk partition (detect by PARTNAME=userdisk, fallback p14/p12)
 USERDISK_DEV=""
 for i in $(seq 1 80); do
+    for ue in /sys/class/block/mmcblk*p*/uevent; do
+        [ -f "$ue" ] || continue
+        if grep -q "^PARTNAME=userdisk$" "$ue" 2>/dev/null; then
+            BN="$(basename "$(dirname "$ue")")"
+            if [ -b "/dev/${BN}" ]; then
+                USERDISK_DEV="/dev/${BN}"
+                break
+            fi
+        fi
+    done
+    [ -n "${USERDISK_DEV}" ] && break
     if [ -b /dev/mmcblk1p14 ]; then
         USERDISK_DEV="/dev/mmcblk1p14"
         break
@@ -141,7 +193,7 @@ for i in $(seq 1 80); do
 done
 
 if [ -z "${USERDISK_DEV}" ]; then
-    log_msg "ERROR: userdisk p14 block device did not appear!"
+    log_msg "ERROR: userdisk block device did not appear!"
     start_fallback_adb
 fi
 
@@ -159,8 +211,10 @@ if ls /sys/fs/pstore/* >/dev/null 2>&1; then
     cp -f /sys/fs/pstore/* /mnt/userdisk/.openpenos_prev_pstore/ 2>/dev/null || true
 fi
 
-# Mark slot_b successful_boot=1 in misc (/dev/mmcblk1p5 @ 2048) once booted from eMMC slot_b
-if grep -q "slot_suffix=_b" /proc/cmdline && grep -q "^PARTNAME=misc$" /sys/class/block/mmcblk1p5/uevent 2>/dev/null; then
+# Mark slot_b successful_boot=1 in misc (/dev/mmcblk1p5 @ 2048) only when flashed on eMMC slot_b (never on kexec)
+if [ ! -e /proc/device-tree/chosen/linux,booted-from-kexec ] && \
+   grep -q "slot_suffix=_b" /proc/cmdline && \
+   grep -q "^PARTNAME=misc$" /sys/class/block/mmcblk1p5/uevent 2>/dev/null; then
     if ! dd if=/dev/mmcblk1p5 bs=1 skip=2048 count=32 2>/dev/null | cmp -s - /etc/ab_slot_b_good.bin; then
         dd if=/etc/ab_slot_b_good.bin of=/dev/mmcblk1p5 bs=1 seek=2048 count=32 conv=notrunc 2>/dev/null || true
         log_msg "Marked slot_b successful_boot=1 in /dev/mmcblk1p5 (misc)"
@@ -185,6 +239,12 @@ if ! grep -q "openpenos.skip_menu=1" /proc/cmdline && [ -x /usr/bin/openpenboot 
     BOOT_CHOICE="$?"
     set -e
     if [ "${BOOT_CHOICE}" -eq 20 ]; then
+        if tr -d '\0' </proc/device-tree/compatible 2>/dev/null | grep -q "youdao,p5"; then
+            log_msg "User selected Stock Youdao OS on zero-flash P5; rebooting to untouched Stock OS..."
+            sync
+            umount /mnt/userdisk 2>/dev/null || true
+            reboot -f
+        fi
         log_msg "User selected Stock Youdao OS; executing kexec handoff..."
         if [ -n "${WDT_PID}" ]; then
             kill "${WDT_PID}" 2>/dev/null || true

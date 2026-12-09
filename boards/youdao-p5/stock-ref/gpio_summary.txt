@@ -1,0 +1,31 @@
+gpiochip0: GPIOs 0-31, parent: platform/fdd60000.gpio, gpio0:
+ gpio-0   (                    |pressure_gpio       ) in  lo    
+ gpio-4   (                    |gsensor-irq         ) in  lo    
+ gpio-5   (                    |aw8680x_rst         ) out lo    
+ gpio-8   (                    |aw8680x_wake        ) out hi    
+ gpio-12  (                    |rkwifi_wlan_poweren ) out hi    
+ gpio-14  (                    |switch              ) out hi    
+ gpio-16  (                    |rkwifi_wlan_vbat    ) out hi    
+
+gpiochip1: GPIOs 32-63, parent: platform/fe740000.gpio, gpio1:
+ gpio-61  (                    |sysfs               ) out lo    
+ gpio-62  (                    |sysfs               ) out lo    
+
+gpiochip2: GPIOs 64-95, parent: platform/fe750000.gpio, gpio2:
+ gpio-77  (                    |bt_default_rts      ) out lo    
+ gpio-79  (                    |bt_default_reset    ) out lo    
+ gpio-83  (                    |bes2600_host_irq    ) in  lo    
+ gpio-84  (                    |bes2600_wakeup      ) out lo    
+
+gpiochip3: GPIOs 96-127, parent: platform/fe760000.gpio, gpio3:
+ gpio-104 (                    |aw883xx_int         ) in  hi    
+ gpio-105 (                    |aw883xx_rst         ) out hi    
+ gpio-111 (                    |enable              ) out lo    
+ gpio-113 (                    |reset               ) out lo    
+
+gpiochip4: GPIOs 128-159, parent: platform/fe770000.gpio, gpio4:
+ gpio-138 (                    |pwdn                ) out lo    
+ gpio-149 (                    |bt541_reset_gpio    ) out hi    
+ gpio-153 (                    |bt541_pwr_gpio      ) out lo    
+
+gpiochip5: GPIOs 253-255, parent: platform/rk805-pinctrl, rk817-gpio, can sleep:

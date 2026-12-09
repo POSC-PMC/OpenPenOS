@@ -3,12 +3,16 @@ set -euo pipefail
 
 # Reproducible rootless Debian Bookworm arm64 minbase builder for /userdisk/.openpenos_root
 if [ "$(id -u)" -ne 0 ]; then
-    exec unshare -Urm --map-auto "$0" "$@"
+    exec unshare -Urmpf --map-auto "$0" "$@"
 fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BOARD="${BOARD:-youdao-x3s}"
-OUT_TAR="${ROOT_DIR}/out/openpenos-debian-bookworm-arm64.tar.gz"
+if [ "${BOARD}" = "youdao-x3s" ]; then
+    OUT_TAR="${ROOT_DIR}/out/openpenos-debian-bookworm-arm64.tar.gz"
+else
+    OUT_TAR="${ROOT_DIR}/out/${BOARD}/openpenos-debian-bookworm-arm64.tar.gz"
+fi
 STAGE_DIR="${ROOT_DIR}/build/debian-rootfs"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://mirrors.ustc.edu.cn/debian}"
 FALLBACK_MIRROR="http://deb.debian.org/debian"
@@ -45,6 +49,28 @@ if [ ! -x "${STAGE_DIR}/bin/bash" ]; then
     fi
 fi
 
+if [ ! -f "${STAGE_DIR}/usr/lib/aarch64-linux-gnu/dri/panfrost_dri.so" ] || \
+   [ ! -f "${STAGE_DIR}/usr/lib/aarch64-linux-gnu/libopencv_video.so.406" ] || \
+   [ ! -x "${STAGE_DIR}/usr/bin/ffmpeg" ] || \
+   [ ! -x "${STAGE_DIR}/usr/sbin/wpa_supplicant" ]; then
+    echo "[rootfs] Installing missing PKGS into existing ${STAGE_DIR} via chroot apt-get..."
+    cp -f /etc/resolv.conf "${STAGE_DIR}/etc/resolv.conf"
+    mount -t proc proc "${STAGE_DIR}/proc"
+    for devnode in null zero full random urandom tty; do
+        touch "${STAGE_DIR}/dev/${devnode}" 2>/dev/null || true
+        mount --bind "/dev/${devnode}" "${STAGE_DIR}/dev/${devnode}"
+    done
+    chroot "${STAGE_DIR}" /usr/bin/env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive \
+        apt-get -o APT::Sandbox::User=root -o Acquire::Retries=3 update
+    # shellcheck disable=SC2046
+    chroot "${STAGE_DIR}" /usr/bin/env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive \
+        apt-get -o APT::Sandbox::User=root -o Dpkg::Options::="--force-confold" \
+        install -y --no-install-recommends $(echo "${PKGS}" | tr ',' ' ')
+    mkdir -p "${ROOT_DIR}/build/p5-missing-debs"
+    cp -f "${STAGE_DIR}/var/cache/apt/archives/"*.deb "${ROOT_DIR}/build/p5-missing-debs/" 2>/dev/null || true
+    cleanup_mounts
+fi
+
 cleanup_mounts
 
 echo "[rootfs] Applying OpenPenOS embedded configurations..."
@@ -69,6 +95,7 @@ sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin yes/' "${STAGE_DIR}/etc/ssh/sshd
 # Copy built kernel modules into usr/lib/modules (preserving usrmerge /lib -> usr/lib symlink)
 if [ -d "${ROOT_DIR}/out/${BOARD}/modules/lib/modules" ]; then
     mkdir -p "${STAGE_DIR}/usr/lib/modules"
+    rm -rf "${STAGE_DIR}/usr/lib/modules/"*
     cp -a "${ROOT_DIR}/out/${BOARD}/modules/lib/modules/"* "${STAGE_DIR}/usr/lib/modules/"
 fi
 
@@ -136,7 +163,11 @@ if [ ! -d "${G}" ]; then
     echo 0x0310 > "${G}/bcdDevice"
     echo 0x0200 > "${G}/bcdUSB"
     echo "OpenPenOS" > "${G}/strings/0x409/manufacturer"
-    echo "OpenPenOS-X3S-Debian-Rescue" > "${G}/strings/0x409/product"
+    if tr -d '\0' </proc/device-tree/compatible 2>/dev/null | grep -q "youdao,p5"; then
+        echo "OpenPenOS-P5-Debian" > "${G}/strings/0x409/product"
+    else
+        echo "OpenPenOS-X3S-Debian-Rescue" > "${G}/strings/0x409/product"
+    fi
     echo "${SERIAL}" > "${G}/strings/0x409/serialnumber"
     echo 500 > "${G}/configs/b.1/MaxPower"
     echo "adb" > "${G}/configs/b.1/strings/0x409/configuration"
@@ -335,6 +366,60 @@ EOF
 
 # Enable openpenos-usb-gadget & hardware init, and mask unneeded desktop/cloud timers
 mkdir -p "${STAGE_DIR}/etc/modules-load.d" "${STAGE_DIR}/etc/systemd/system/multi-user.target.wants"
+if [ "${BOARD}" = "youdao-p5" ]; then
+cat > "${STAGE_DIR}/etc/modules-load.d/openpenos.conf" << 'EOF'
+tcpci_husb311
+st_accel_i2c
+aw8680x_p5
+sc035hgs_p5
+phy_rockchip_csi2_dphy_hw
+phy_rockchip_csi2_dphy
+video_rkcif
+video_rkisp
+EOF
+
+cat > "${STAGE_DIR}/etc/asound.conf" << 'EOF'
+pcm.!default {
+    type asym
+    playback.pcm "plug:spk_softvol"
+    capture.pcm "plug:mic_pdm"
+}
+
+pcm.spk_dmix {
+    type dmix
+    ipc_key 5978293
+    slave {
+        pcm "hw:1,0"
+        channels 2
+        format S16_LE
+        rate 48000
+    }
+}
+
+pcm.spk_softvol {
+    type softvol
+    slave.pcm "spk_dmix"
+    control {
+        name "Master Playback Volume"
+        card 1
+    }
+    min_dB -46.08
+    max_dB 0.0
+    resolution 256
+}
+
+pcm.mic_pdm {
+    type dsnoop
+    ipc_key 5978294
+    slave {
+        pcm "hw:0,1"
+        channels 2
+        format S16_LE
+        rate 16000
+    }
+}
+EOF
+else
 cat > "${STAGE_DIR}/etc/modules-load.d/openpenos.conf" << 'EOF'
 sitronix_cf1216
 sc031gs_x3s
@@ -374,6 +459,7 @@ pcm.mic_pdm {
     }
 }
 EOF
+fi
 
 cat > "${STAGE_DIR}/usr/local/sbin/openpenos-hw-init.sh" << 'EOF'
 #!/bin/sh
@@ -382,6 +468,91 @@ set -eu
 # 0. Sync system UTC epoch from RK817 local-time (CST) RTC shared with stock firmware
 /sbin/hwclock --hctosys --localtime >/dev/null 2>&1 || true
 
+if tr -d '\0' </proc/device-tree/compatible 2>/dev/null | grep -q "youdao,p5"; then
+    # Defensive fallback: bind rk817-clkout if PMIC clock driver did not match MFD cell name
+    if [ -d /sys/bus/platform/devices/rk817-clkout ] && [ ! -e /sys/bus/platform/devices/rk817-clkout/driver ]; then
+        echo rk808-clkout > /sys/bus/platform/devices/rk817-clkout/driver_override 2>/dev/null || true
+        echo rk817-clkout > /sys/bus/platform/drivers/rk808-clkout/bind 2>/dev/null || true
+    fi
+
+    # P5: Seed AW883xx SmartPA, AW8680X, and BES2600 firmware/tools from read-only stock partitions if missing
+    mkdir -p /usr/lib/firmware /usr/lib/firmware/bes2600 /opt/openpenos/bin /userdata/cfg /userdata/applog
+    SEEDED_BES=0
+    if [ ! -f /usr/lib/firmware/aw883xx_acf.bin ] || \
+       [ ! -f /usr/lib/firmware/bes2600/best2002_fw_sdio.bin ] || \
+       [ ! -f /usr/lib/firmware/aw8680x_flash_app.bin ] || \
+       [ ! -x /opt/openpenos/bin/bes_hciattach ]; then
+        if [ -b /dev/mmcblk1p10 ]; then
+            mkdir -p /tmp/.stock_ro
+            if mount -t ext4 -o ro /dev/mmcblk1p10 /tmp/.stock_ro 2>/dev/null; then
+                cp -f /tmp/.stock_ro/lib/firmware/aw883xx_acf.bin /usr/lib/firmware/aw883xx_acf.bin 2>/dev/null || true
+                cp -f /tmp/.stock_ro/lib/firmware/bes2600_dpd.bin /usr/lib/firmware/bes2600_dpd.bin 2>/dev/null || true
+                cp -f /tmp/.stock_ro/lib/firmware/bes2600_dpd.bin /userdata/cfg/bes2600_dpd.bin 2>/dev/null || true
+                for fw in best2002_fw_boot_sdio.bin best2002_fw_sdio.bin best2002_fw_sdio_nosignal.bin best2002_fw_sdio_btrf.bin; do
+                    if [ -f "/tmp/.stock_ro/lib/firmware/$fw" ]; then
+                        cp -f "/tmp/.stock_ro/lib/firmware/$fw" "/usr/lib/firmware/bes2600/$fw" 2>/dev/null || true
+                        ln -sf "bes2600/$fw" "/usr/lib/firmware/$fw" 2>/dev/null || true
+                    fi
+                done
+                for fw in aw8680x_flash_app.bin aw8680x_flash_boot.bin aw8680x_sram.bin; do
+                    cp -f "/tmp/.stock_ro/lib/firmware/$fw" "/usr/lib/firmware/$fw" 2>/dev/null || true
+                done
+                if [ -f /tmp/.stock_ro/usr/bin/hciattach ]; then
+                    cp -f /tmp/.stock_ro/usr/bin/hciattach /opt/openpenos/bin/bes_hciattach 2>/dev/null || true
+                    chmod 0755 /opt/openpenos/bin/bes_hciattach 2>/dev/null || true
+                fi
+                SEEDED_BES=1
+                umount /tmp/.stock_ro 2>/dev/null || true
+            fi
+        fi
+    fi
+    if [ ! -f /userdata/cfg/bes2600_dpd.bin ] && [ -f /usr/lib/firmware/bes2600_dpd.bin ]; then
+        cp -f /usr/lib/firmware/bes2600_dpd.bin /userdata/cfg/bes2600_dpd.bin 2>/dev/null || true
+    fi
+    if [ ! -s /usr/lib/firmware/bes2600_factory.txt ] && [ -b /dev/mmcblk1p3 ]; then
+        dd if=/dev/mmcblk1p3 of=/usr/lib/firmware/bes2600_factory.txt bs=1 skip=20000 count=600 2>/dev/null || true
+    fi
+
+    modprobe snd_soc_aw883xx 2>/dev/null || true
+    for _ in $(seq 1 30); do
+        [ -d /proc/asound/card1 ] && break
+        sleep 0.1
+    done
+
+    amixer -c 1 cset name='aw_dev_0_prof' 'Music' >/dev/null 2>&1 || true
+    amixer -c 1 cset name='aw_dev_0_switch' 'Enable' >/dev/null 2>&1 || true
+    dd if=/dev/zero bs=1920 count=1 2>/dev/null | aplay -q -D plug:spk_softvol -t raw -f S16_LE -c 2 -r 48000 >/dev/null 2>&1 || true
+    amixer -c 1 cset name='Master Playback Volume' 215,215 >/dev/null 2>&1 || true
+
+    amixer -c 0 sset 'Playback Path' 'OFF' >/dev/null 2>&1 || true
+    amixer -c 0 sset 'ADC PGA Gain' 12 >/dev/null 2>&1 || true
+    amixer -c 0 sset 'PDM Receive PATH0 Source Select' 'From SDI1' >/dev/null 2>&1 || true
+    amixer -c 0 sset 'PDM Receive PATH1 Source Select' 'From SDI0' >/dev/null 2>&1 || true
+
+    modprobe aw8680x_p5 2>/dev/null || true
+    modprobe sc035hgs_p5 2>/dev/null || true
+    if [ "${SEEDED_BES}" -eq 1 ]; then
+        modprobe -r bes2600 2>/dev/null || true
+    fi
+    BES_MOD_OPTS=""
+    CUR_CAP="$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)"
+    CUR_STAT="$(cat /sys/class/power_supply/battery/status 2>/dev/null || echo Unknown)"
+    if [ "${CUR_CAP:-100}" -lt 5 ] 2>/dev/null && [ "${CUR_STAT}" != "Charging" ] && [ "${CUR_STAT}" != "Full" ]; then
+        BES_MOD_OPTS="no_dpd=1"
+    fi
+    modprobe bes2600 ${BES_MOD_OPTS} 2>/dev/null || true
+    for _ in $(seq 1 80); do
+        [ -e /dev/bes2600 ] && [ -d /sys/class/net/wlan0 ] && break
+        sleep 0.1
+    done
+    if [ -e /dev/bes2600 ] && [ -x /opt/openpenos/bin/bes_hciattach ] && ! hciconfig hci0 >/dev/null 2>&1; then
+        echo "ifname:none cmd:BT_ON" > /dev/bes2600 2>/dev/null || true
+        sleep 1
+        /opt/openpenos/bin/bes_hciattach -s 1500000 /dev/ttyS1 bes 1500000 flow nosleep >/dev/null 2>&1 || true
+        echo "ifname:none cmd:BT_SLEEP" > /dev/bes2600 2>/dev/null || true
+        hciconfig hci0 up >/dev/null 2>&1 || true
+    fi
+else
 # 1. Configure RK817 Speaker + Dual PDM Mic routing
 # Note: On X3S PCB, SDI0 is RK817 internal adc-for-loopback AEC reference, whereas physical
 # dual MEMS PDM microphones are wired to pdmm0_sdi1 (SDI1) -> route PATH0 from SDI1!
@@ -419,6 +590,7 @@ if [ -x /opt/openpenos/bin/rtk_hciattach ] && ! pgrep -x rtk_hciattach >/dev/nul
     sleep 1
     /opt/openpenos/bin/rtk_hciattach -n -s 115200 /dev/ttyS1 rtk_h5 >/dev/null 2>&1 &
 fi
+fi
 EOF
 chmod 0755 "${STAGE_DIR}/usr/local/sbin/openpenos-hw-init.sh"
 
@@ -430,6 +602,7 @@ After=systemd-modules-load.service sound.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+KillMode=process
 ExecStart=/usr/local/sbin/openpenos-hw-init.sh
 
 [Install]
@@ -588,13 +761,13 @@ EOF
 
 cat > "${STAGE_DIR}/etc/systemd/system/openpenos-wifi.service" << 'EOF'
 [Unit]
-Description=OpenPenOS RTL8723DS Wi-Fi Supplicant (wlan0)
+Description=OpenPenOS Wi-Fi Supplicant (wlan0)
 After=openpenos-hw-init.service systemd-modules-load.service
 Wants=systemd-networkd.service
 
 [Service]
 Type=simple
-ExecStartPre=/bin/sh -c "for i in $(seq 1 50); do [ -d /sys/class/net/wlan0 ] && break; sleep 0.1; done; /usr/sbin/rfkill unblock wlan || true; /usr/sbin/ip link set wlan0 up"
+ExecStartPre=/bin/sh -c "for i in $(seq 1 100); do [ -d /sys/class/net/wlan0 ] && break; sleep 0.1; done; /usr/sbin/rfkill unblock wlan || true; /usr/sbin/ip link set wlan0 up"
 ExecStart=/usr/sbin/wpa_supplicant -i wlan0 -D nl80211,wext -c /userdata/cfg/wpa_supplicant.conf
 Restart=always
 RestartSec=2
@@ -692,7 +865,7 @@ Environment=LD_LIBRARY_PATH=/usr/lib/openpen-ai
 Environment=TZ=Asia/Shanghai
 RuntimeDirectory=openpen
 ExecStart=/usr/bin/openpen-aid --sock /run/openpen/ai.sock
-ExecStopPost=-/bin/sh -c "echo 0 > /sys/class/leds/scan-white/brightness"
+ExecStopPost=-/bin/sh -c "[ -w /sys/class/leds/scan-white/brightness ] && echo 0 > /sys/class/leds/scan-white/brightness || true"
 Restart=always
 RestartSec=1
 

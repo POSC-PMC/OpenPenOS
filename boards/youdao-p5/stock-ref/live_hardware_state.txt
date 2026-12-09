@@ -1,0 +1,279 @@
+=== uname ===
+Linux YoudaoDictionaryPen-617 4.19.161 #2 SMP Mon Sep 21 15:06:05 CST 2026 aarch64 GNU/Linux
+=== cmdline ===
+storagemedia=emmc androidboot.storagemedia=emmc androidboot.mode=normal  android_slotsufix=_b androidboot.slot_suffix=_b root=PARTUUID=ec580000-0000-4176-8000-08f300007704 androidboot.serialno=2D11000004118617 rw rootwait earlycon=uart8250,mmio32,0xfe660000 swiotlb=1 console=ttyFIQ0 snd_aloop.index=7 snd_aloop.use_raw_jiffies=1
+=== iomem ===
+00110000-0013ffff : persistent_ram
+00140000-001bffff : persistent_ram
+001c0000-001fffff : persistent_ram
+00a00000-3fffffff : System RAM
+  00a80000-0143ffff : Kernel code
+  01440000-014cffff : reserved
+  014d0000-0179afff : Kernel data
+  0a100000-0a11cfff : reserved
+  3dc00000-3ddfffff : reserved
+  3de80000-3df0dfff : reserved
+  3df68000-3edfffff : reserved
+  3ee12000-3ef12fff : reserved
+  3ef13000-3ef66fff : reserved
+  3ef69000-3ef69fff : reserved
+  3ef6a000-3effffff : reserved
+  3f000000-3fffffff : reserved
+fcc0c100-fcffffff : dwc3@fcc00000
+fdcc0000-fdccafff : fdcc0000.sram
+fdd40000-fdd40fff : i2c@fdd40000
+fdd60000-fdd600ff : gpio@fdd60000
+fde00000-fde000ff : pvtm@fde00000
+fde4b000-fde4b03f : iommu@fde4b000
+fde60000-fde63fff : fde60000.gpu
+fde80000-fde800ff : pvtm@fde80000
+fde90000-fde900ff : pvtm@fde90000
+fdeb0000-fdeb0fff : rk_rga@fdeb0000
+fdf80800-fdf8083f : iommu@fdf80800
+fdf80840-fdf8087f : iommu@fdf80800
+fdff1a00-fdff1aff : iommu@fdff1a00
+fe040000-fe042fff : regs
+fe043e00-fe043eff : iommu@fe043e00
+fe043f00-fe043fff : iommu@fe043e00
+fe044000-fe044fff : gamma_lut
+fe060000-fe06ffff : dsi@fe060000
+fe230000-fe2303ff : dfi@fe230000
+fe2c0000-fe2c3fff : dwmmc@fe2c0000
+fe310000-fe31ffff : sdhci@fe310000
+fe388000-fe389fff : rng@fe388000
+fe38c000-fe38ffff : otp@fe38c000
+fe410000-fe410fff : i2s@fe410000
+fe430000-fe430fff : i2s@fe430000
+fe440000-fe440fff : pdm@fe440000
+fe530000-fe533fff : dmac@fe530000
+  fe530000-fe533fff : dmac@fe530000
+fe550000-fe553fff : dmac@fe550000
+  fe550000-fe553fff : dmac@fe550000
+fe5b0000-fe5b0fff : i2c@fe5b0000
+fe5c0000-fe5c0fff : i2c@fe5c0000
+fe5e0000-fe5e0fff : i2c@fe5e0000
+fe600000-fe6000ff : watchdog@fe600000
+fe650000-fe65001f : serial
+fe710000-fe7100ff : tsadc@fe710000
+fe720000-fe7200ff : saradc@fe720000
+fe740000-fe7400ff : gpio@fe740000
+fe750000-fe7500ff : gpio@fe750000
+fe760000-fe7600ff : gpio@fe760000
+fe770000-fe7700ff : gpio@fe770000
+fe850000-fe85ffff : mipi-dphy@fe850000
+fe870000-fe870fff : csi2-dphy-hw@fe870000
+fe8a0000-fe8affff : usb2-phy@fe8a0000
+=== partitions ===
+major minor  #blocks  name
+
+ 179        0   30560256 mmcblk1
+ 179        1       4096 mmcblk1p1
+ 179        2       4096 mmcblk1p2
+ 179        3       4096 mmcblk1p3
+ 179        4       4096 mmcblk1p4
+ 179        5       4096 mmcblk1p5
+ 179        6      16384 mmcblk1p6
+ 179        7      16384 mmcblk1p7
+ 179        8      65536 mmcblk1p8
+ 179        9    2621440 mmcblk1p9
+ 179       10    2621440 mmcblk1p10
+ 179       11     131072 mmcblk1p11
+ 179       12   25059311 mmcblk1p12
+=== modules ===
+yd_ec20 24576 0 - Live 0xffffff800082f000
+bes2600 253952 0 - Live 0xffffff80007e0000
+=== asound ===
+ 0 [rockchiprk817co]: rockchip_rk817- - rockchip,rk817-codec
+                      rockchip,rk817-codec
+ 1 [rockchipaw883xx]: rockchip_aw883x - rockchip,aw883xx
+                      rockchip,aw883xx
+ 7 [Loopback       ]: Loopback - Loopback
+                      Loopback 1
+=== input ===
+I: Bus=0019 Vendor=0000 Product=0000 Version=0000
+N: Name="rk8xx_pwrkey"
+P: Phys=rk8xx_pwrkey/input0
+S: Sysfs=/devices/platform/fdd40000.i2c/i2c-0/0-0020/rk805-pwrkey/input/input0
+U: Uniq=
+H: Handlers=kbd event0 dmcfreq 
+B: PROP=0
+B: EV=3
+B: KEY=10000000000000 0
+
+I: Bus=0019 Vendor=0001 Product=0001 Version=0100
+N: Name="adc-keys"
+P: Phys=adc-keys/input0
+S: Sysfs=/devices/platform/adc-keys/input/input2
+U: Uniq=
+H: Handlers=kbd event1 dmcfreq 
+B: PROP=0
+B: EV=3
+B: KEY=8000000000000 0
+
+I: Bus=0000 Vendor=0000 Product=0000 Version=0000
+N: Name="Typec_Headphone"
+P: Phys=husb311/typec
+S: Sysfs=/devices/platform/fdd40000.i2c/i2c-0/0-004e/input/input3
+U: Uniq=
+H: Handlers=event2 
+B: PROP=0
+B: EV=21
+B: SW=4
+
+I: Bus=0000 Vendor=0001 Product=0001 Version=0100
+N: Name="led_control"
+P: Phys=
+S: Sysfs=/devices/platform/led_control/input/input4
+U: Uniq=
+H: Handlers=event3 
+B: PROP=0
+B: EV=3
+B: KEY=40 0 0
+
+I: Bus=0019 Vendor=0001 Product=0001 Version=0100
+N: Name="fake-keys"
+P: Phys=fake-keys/input0
+S: Sysfs=/devices/virtual/input/input5
+U: Uniq=
+H: Handlers=kbd event4 dmcfreq 
+B: PROP=0
+B: EV=3
+B: KEY=180 1000000 0 0
+
+I: Bus=0018 Vendor=0000 Product=0000 Version=0000
+N: Name="TPYD_sec_touchscreen"
+P: Phys=5-0020/input0
+S: Sysfs=/devices/platform/fe5e0000.i2c/i2c-5/5-0020/input/input6
+U: Uniq=
+H: Handlers=event5 dmcfreq 
+B: PROP=2
+B: EV=2000b
+B: KEY=400 0 0 0 0 0
+B: ABS=265800000000003
+B: LED=100
+
+I: Bus=0000 Vendor=0000 Product=0000 Version=0000
+N: Name="gsensor_wakeup"
+P: Phys=
+S: Sysfs=/devices/platform/fdd40000.i2c/i2c-0/0-0019/input/input7
+U: Uniq=
+H: Handlers=event6 
+B: PROP=0
+B: EV=3
+B: KEY=8000 0 0
+
+I: Bus=0000 Vendor=0000 Product=0000 Version=0000
+N: Name="gsensor_xyz"
+P: Phys=
+S: Sysfs=/devices/platform/fdd40000.i2c/i2c-0/0-0019/input/input8
+U: Uniq=
+H: Handlers=event7 
+B: PROP=0
+B: EV=9
+B: ABS=7
+
+=== i2c ===
+==> /sys/bus/i2c/devices/0-0019/uevent <==
+DRIVER=sc7a20
+OF_NAME=sc7a20
+OF_FULLNAME=/i2c@fdd40000/sc7a20@19
+OF_COMPATIBLE_0=gsensor,sc7a20
+OF_COMPATIBLE_N=1
+
+==> /sys/bus/i2c/devices/0-0020/uevent <==
+DRIVER=rk808
+OF_NAME=pmic
+OF_FULLNAME=/i2c@fdd40000/pmic@20
+OF_COMPATIBLE_0=rockchip,rk817
+OF_COMPATIBLE_N=1
+
+==> /sys/bus/i2c/devices/0-004e/uevent <==
+DRIVER=husb311
+OF_NAME=husb311
+OF_FULLNAME=/i2c@fdd40000/husb311@4e
+OF_COMPATIBLE_0=hynetek,husb311
+OF_COMPATIBLE_N=1
+
+==> /sys/bus/i2c/devices/0-005c/uevent <==
+DRIVER=aw8680x_sensor
+OF_NAME=aw8680x
+OF_FULLNAME=/i2c@fdd40000/aw8680x@5c
+OF_COMPATIBLE_0=awinic,aw8680x
+OF_COMPATIBLE_N=1
+
+==> /sys/bus/i2c/devices/2-0030/uevent <==
+OF_NAME=sc031gs
+OF_FULLNAME=/i2c@fe5b0000/sc031gs@30
+OF_COMPATIBLE_0=smartsens,sc031gs
+OF_COMPATIBLE_N=1
+MODALIAS=of:Nsc031gsT<NULL>Csmartsens,sc031gs
+
+==> /sys/bus/i2c/devices/2-0031/uevent <==
+DRIVER=sc035hgs
+OF_NAME=sc035hgs
+OF_FULLNAME=/i2c@fe5b0000/sc035hgs@31
+OF_COMPATIBLE_0=smartsens,sc035hgs
+OF_COMPATIBLE_N=1
+
+==> /sys/bus/i2c/devices/2-0060/uevent <==
+OF_NAME=ov7251
+OF_FULLNAME=/i2c@fe5b0000/ov7251@60
+OF_COMPATIBLE_0=ovti,ov7251
+OF_COMPATIBLE_N=1
+MODALIAS=of:Nov7251T<NULL>Covti,ov7251
+
+==> /sys/bus/i2c/devices/3-0034/uevent <==
+DRIVER=aw883xx_smartpa
+OF_NAME=aw883xx
+OF_FULLNAME=/i2c@fe5c0000/aw883xx@34
+OF_COMPATIBLE_0=awinic,aw883xx_smartpa
+OF_COMPATIBLE_N=1
+
+==> /sys/bus/i2c/devices/5-001a/uevent <==
+OF_NAME=hynitron
+OF_FULLNAME=/i2c@fe5e0000/hynitron@1a
+OF_COMPATIBLE_0=hynitron,hyn_ts
+OF_COMPATIBLE_N=1
+MODALIAS=of:NhynitronT<NULL>Chynitron,hyn_ts
+
+==> /sys/bus/i2c/devices/5-0020/uevent <==
+DRIVER=bt541_ts_device
+OF_NAME=zinitix
+OF_FULLNAME=/i2c@fe5e0000/zinitix@20
+OF_COMPATIBLE_0=zinitix,bt541_ts_device
+OF_COMPATIBLE_N=1
+
+==> /sys/bus/i2c/devices/5-0038/uevent <==
+OF_NAME=focaltech
+OF_FULLNAME=/i2c@fe5e0000/focaltech@38
+OF_COMPATIBLE_0=focaltech,fts
+OF_COMPATIBLE_N=1
+MODALIAS=of:NfocaltechT<NULL>Cfocaltech,fts
+
+==> /sys/bus/i2c/devices/i2c-0/uevent <==
+OF_NAME=i2c
+OF_FULLNAME=/i2c@fdd40000
+OF_COMPATIBLE_0=rockchip,rk3399-i2c
+OF_COMPATIBLE_N=1
+OF_ALIAS_0=i2c0
+
+==> /sys/bus/i2c/devices/i2c-2/uevent <==
+OF_NAME=i2c
+OF_FULLNAME=/i2c@fe5b0000
+OF_COMPATIBLE_0=rockchip,rk3399-i2c
+OF_COMPATIBLE_N=1
+OF_ALIAS_0=i2c2
+
+==> /sys/bus/i2c/devices/i2c-3/uevent <==
+OF_NAME=i2c
+OF_FULLNAME=/i2c@fe5c0000
+OF_COMPATIBLE_0=rockchip,rk3399-i2c
+OF_COMPATIBLE_N=1
+OF_ALIAS_0=i2c3
+
+==> /sys/bus/i2c/devices/i2c-5/uevent <==
+OF_NAME=i2c
+OF_FULLNAME=/i2c@fe5e0000
+OF_COMPATIBLE_0=rockchip,rk3399-i2c
+OF_COMPATIBLE_N=1
+OF_ALIAS_0=i2c5

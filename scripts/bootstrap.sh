@@ -77,6 +77,15 @@ if [ ! -f "${RTL8723DS_DIR}/Makefile" ]; then
 fi
 echo "[bootstrap] RTL8723DS commit: $(git -C "${RTL8723DS_DIR}" log -1 --oneline)"
 
+BES2600_DIR="${SOURCES_DIR}/bes2600"
+BES2600_REPO="${BES2600_REPO:-https://github.com/cringeops/bes2600.git}"
+if [ ! -f "${BES2600_DIR}/bes2600/Makefile" ]; then
+    echo "[bootstrap] Cloning standalone cringeops/bes2600 into sources/bes2600..."
+    rm -rf "${BES2600_DIR}"
+    git -c http.version=HTTP/1.1 clone --depth=1 "${BES2600_REPO}" "${BES2600_DIR}"
+fi
+echo "[bootstrap] BES2600 commit: $(git -C "${BES2600_DIR}" log -1 --oneline)"
+
 if [ -f "${ROOT_DIR}/.gitmodules" ]; then
     echo "[bootstrap] Initializing git submodules..."
     git -C "${ROOT_DIR}" submodule update --init --recursive

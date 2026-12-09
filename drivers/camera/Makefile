@@ -1,4 +1,4 @@
-obj-m += sc031gs_x3s.o
+obj-m += sc031gs_x3s.o sc035hgs_p5.o
 
 ROOT_DIR ?= $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 BOARD ?= youdao-x3s

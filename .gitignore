@@ -22,6 +22,7 @@ modules.order
 # Compiled userspace & bare-metal binaries
 /bootmenu/openpenboot
 /bootmenu/openpenos-kexec-stock
+/bootmenu/openpen-p5-kexec
 /bootmenu/zglue.bin
 /bootmenu/zglue.elf
 

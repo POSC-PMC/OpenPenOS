@@ -30,11 +30,18 @@
 #include "font8x16.h"
 #include "kexec_stock.h"
 
-#define PANEL_W       480
-#define PANEL_H       800
-#define X_OFFSET      113
-#define LAND_W        800
-#define LAND_H        254
+static int g_panel_w = 480;
+static int g_panel_h = 800;
+static int g_x_offset = 113;
+static int g_land_w = 800;
+static int g_land_h = 254;
+static int g_is_p5 = 0;
+
+#define PANEL_W  (g_panel_w)
+#define PANEL_H  (g_panel_h)
+#define X_OFFSET (g_x_offset)
+#define LAND_W   (g_land_w)
+#define LAND_H   (g_land_h)
 
 #define EXIT_OPENPENOS 0
 #define EXIT_STOCK_OS  20
@@ -61,7 +68,7 @@ struct input_slot {
 	int pending_tap;
 };
 
-static uint32_t canvas[LAND_W * LAND_H];
+static uint32_t canvas[960 * 280];
 static int g_left_hand_grip;
 
 static uint64_t monotonic_ms(void)
@@ -174,6 +181,22 @@ static int drm_init(struct opb_drm *d)
 
 	if (!found)
 		goto fail_closed;
+
+	if (d->mode.hdisplay == 480 && d->mode.vdisplay == 960) {
+		g_panel_w = 480;
+		g_panel_h = 960;
+		g_x_offset = 107;
+		g_land_w = 960;
+		g_land_h = 266;
+		g_is_p5 = 1;
+	} else {
+		g_panel_w = (int)d->mode.hdisplay;
+		g_panel_h = (int)d->mode.vdisplay;
+		g_x_offset = 113;
+		g_land_w = g_panel_h;
+		g_land_h = 254;
+		g_is_p5 = 0;
+	}
 
 	struct drm_mode_create_dumb creq = {
 		.width  = d->mode.hdisplay,
@@ -334,7 +357,10 @@ static void render_ui(struct opb_drm *d, int selected, int paused,
 	/* Top status bar */
 	fill_rect(0, 0, LAND_W, 40, 0x161B22);
 	fill_rect(0, 40, LAND_W, 1, 0x30363D);
-	draw_text(20, 12, "OpenPenBoot v0.1  |  Youdao X3S Dual-Boot", 1, 0xE6EDF3);
+	draw_text(20, 12,
+		  g_is_p5 ? "OpenPenBoot v0.1  |  Youdao P5 Dual-Boot"
+			  : "OpenPenBoot v0.1  |  Youdao X3S Dual-Boot",
+		  1, 0xE6EDF3);
 
 	int bat_cap = read_int_file("/sys/class/power_supply/battery/capacity", -1);
 	int bat_uv  = read_int_file("/sys/class/power_supply/battery/voltage_now", -1);
@@ -355,9 +381,11 @@ static void render_ui(struct opb_drm *d, int selected, int paused,
 	}
 
 	/* Card 0: OpenPenOS (Left) */
+	int card_w = (LAND_W - 60) / 2;
+	int c1_x = 20 + card_w + 20;
 	int c0_sel = (selected == 0);
-	fill_rect(20, 52, 370, 146, c0_sel ? 0x17243A : 0x161B22);
-	draw_border(20, 52, 370, 146, c0_sel ? 3 : 1, c0_sel ? 0x58A6FF : 0x30363D);
+	fill_rect(20, 52, card_w, 146, c0_sel ? 0x17243A : 0x161B22);
+	draw_border(20, 52, card_w, 146, c0_sel ? 3 : 1, c0_sel ? 0x58A6FF : 0x30363D);
 	fill_rect(20, 52, 8, 146, c0_sel ? 0x58A6FF : 0x30363D);
 	draw_text(44, 68, "OpenPenOS", 2, c0_sel ? 0xFFFFFF : 0xC9D1D9);
 	draw_text(44, 112, "Debian 12 Bookworm (arm64)", 1, c0_sel ? 0x79C0FF : 0x8B949E);
@@ -371,27 +399,28 @@ static void render_ui(struct opb_drm *d, int selected, int paused,
 
 	/* Card 1: Stock Youdao OS (Right) */
 	int c1_sel = (selected == 1);
-	fill_rect(410, 52, 370, 146, c1_sel ? 0x2B1E12 : 0x161B22);
-	draw_border(410, 52, 370, 146, c1_sel ? 3 : 1, c1_sel ? 0xF0883E : 0x30363D);
-	fill_rect(410, 52, 8, 146, c1_sel ? 0xF0883E : 0x30363D);
-	draw_text(434, 68, "Youdao OS", 2, c1_sel ? 0xFFFFFF : 0xC9D1D9);
-	draw_text(434, 112, "Stock Dictionary Firmware", 1, c1_sel ? 0xFFA657 : 0x8B949E);
-	draw_text(434, 134, "Linux 4.19.161  |  kexec Handoff", 1, 0x8B949E);
+	fill_rect(c1_x, 52, card_w, 146, c1_sel ? 0x2B1E12 : 0x161B22);
+	draw_border(c1_x, 52, card_w, 146, c1_sel ? 3 : 1, c1_sel ? 0xF0883E : 0x30363D);
+	fill_rect(c1_x, 52, 8, 146, c1_sel ? 0xF0883E : 0x30363D);
+	draw_text(c1_x + 24, 68, "Youdao OS", 2, c1_sel ? 0xFFFFFF : 0xC9D1D9);
+	draw_text(c1_x + 24, 112, "Stock Dictionary Firmware", 1, c1_sel ? 0xFFA657 : 0x8B949E);
+	draw_text(c1_x + 24, 134, "Linux 4.19.161  |  Stock Boot", 1, 0x8B949E);
 	if (c1_sel) {
-		fill_rect(434, 162, 116, 22, 0xF0883E);
-		draw_text(444, 165, "> SELECTED <", 1, 0x0D1117);
+		fill_rect(c1_x + 24, 162, 116, 22, 0xF0883E);
+		draw_text(c1_x + 34, 165, "> SELECTED <", 1, 0x0D1117);
 	} else {
-		draw_text(434, 165, "Tap to boot", 1, 0x6E7681);
+		draw_text(c1_x + 24, 165, "Tap to boot", 1, 0x6E7681);
 	}
 
 	/* Bottom progress & controls bar */
 	if (!paused && total_ms > 0) {
-		fill_rect(20, 210, 760, 8, 0x21262D);
-		int bar_w = (int)((rem_ms * 760) / total_ms);
+		int total_bar_w = LAND_W - 40;
+		fill_rect(20, 210, total_bar_w, 8, 0x21262D);
+		int bar_w = (int)((rem_ms * total_bar_w) / total_ms);
 		if (bar_w < 0)
 			bar_w = 0;
-		if (bar_w > 760)
-			bar_w = 760;
+		if (bar_w > total_bar_w)
+			bar_w = total_bar_w;
 		fill_rect(20, 210, bar_w, 8, selected == 0 ? 0x58A6FF : 0xF0883E);
 
 		char msg[128];
@@ -645,11 +674,11 @@ int main(int argc, char **argv)
 						int ly = g_left_hand_grip
 							? ((LAND_H - 1) - (slots[i].cur_x - X_OFFSET))
 							: (slots[i].cur_x - X_OFFSET);
-						if (ly >= 45 && ly <= 215) {
-							if (lx >= 15 && lx <= 395) {
+						if (ly >= 45 && ly <= LAND_H - 35) {
+							if (lx >= 15 && lx <= (LAND_W / 2) - 5) {
 								selected = 0;
 								confirmed = 1;
-							} else if (lx >= 405 && lx <= 785) {
+							} else if (lx >= (LAND_W / 2) + 5 && lx <= LAND_W - 15) {
 								selected = 1;
 								confirmed = 1;
 							}

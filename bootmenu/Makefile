@@ -7,7 +7,7 @@ LIBFDT_DIR := $(ROOT_DIR)/sources/kernel/scripts/dtc/libfdt
 HDR_DIR    := $(ROOT_DIR)/build/usr-headers/include
 
 CFLAGS  := -Os -Wall -Wextra -Wno-unused-parameter -static \
-           -I$(LIBFDT_DIR) -I$(HDR_DIR)
+           -I$(LIBFDT_DIR) -I$(HDR_DIR) -I$(ROOT_DIR)/drivers/kexec_mod
 
 LIBFDT_SRCS := \
 	$(LIBFDT_DIR)/fdt.c \
@@ -19,7 +19,7 @@ LIBFDT_SRCS := \
 	$(LIBFDT_DIR)/fdt_empty_tree.c \
 	$(LIBFDT_DIR)/fdt_addresses.c
 
-all: openpenboot openpenos-kexec-stock zglue.bin
+all: openpenboot openpenos-kexec-stock openpen-p5-kexec zglue.bin
 
 zglue.bin: zglue_head.S zglue_lz4.c zglue.lds
 	$(CC) -c -o zglue_head.o zglue_head.S
@@ -40,5 +40,9 @@ openpenos-kexec-stock: $(HDR_DIR)/drm/drm.h kexec_stock_main.c kexec_stock.c tra
 	$(CC) $(CFLAGS) -o $@ kexec_stock_main.c kexec_stock.c trampoline.S $(LIBFDT_SRCS)
 	$(STRIP) $@
 
+openpen-p5-kexec: $(HDR_DIR)/drm/drm.h p5_kexec_loader.c $(ROOT_DIR)/drivers/kexec_mod/openpen_kexec.h $(LIBFDT_SRCS)
+	$(CC) $(CFLAGS) -o $@ p5_kexec_loader.c $(LIBFDT_SRCS)
+	$(STRIP) $@
+
 clean:
-	rm -f openpenos-kexec-stock openpenboot zglue.bin zglue.elf zglue_head.o zglue_lz4.o
+	rm -f openpenos-kexec-stock openpen-p5-kexec openpenboot zglue.bin zglue.elf zglue_head.o zglue_lz4.o
