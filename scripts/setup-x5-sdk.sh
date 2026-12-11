@@ -12,6 +12,7 @@ DEPS_DIR="${X5_DEPS_DIR:-${ROOT_DIR}/build/x5-deps}"
 DL_DIR="${ROOT_DIR}/build/.dl"
 SRC_DIR="${ROOT_DIR}/build/.x5-src"
 SCRATCH_X5_STOCK="${X5_STOCK_CACHE:-${ROOT_DIR}/build/.x5-stock-cache}"
+OTA_IMG="${X5_OTA_IMG:-${ROOT_DIR}/../images_from_ota/YDPX6-1-OTA.img}"
 ADB_SERIAL="${ADB_SERIAL:-}"
 
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-https://mirrors.tuna.tsinghua.edu.cn/debian/pool/main}"
@@ -64,6 +65,16 @@ echo "[x5-sdk] Preparing X5 sysroot at ${SYSROOT}..."
 rm -rf "${SYSROOT}"
 mkdir -p "${SYSROOT}"
 cp -a "${TOOLCHAIN_DIR}/arm-buildroot-linux-gnueabihf/sysroot/." "${SYSROOT}/"
+
+if [ ! -f "${SCRATCH_X5_STOCK}/syslibs/libc.so.6" ] && [ -f "${OTA_IMG}" ]; then
+    echo "[x5-sdk] Extracting CV1826 ARMv7 runtime libraries from ${OTA_IMG}..."
+    mkdir -p "${SCRATCH_X5_STOCK}/syslibs"
+    python3 "${ROOT_DIR}/tools/ota-extract.py" extract "${OTA_IMG}" --part system_a --flat --dereference -o "${SCRATCH_X5_STOCK}/syslibs" \
+        /lib/ld-2.23.so /lib/libc.so.6 /lib/libm.so.6 /lib/libdl.so.2 \
+        /lib/libpthread.so.0 /lib/librt.so.1 /lib/libgcc_s.so.1 \
+        /lib/libatomic.so.1 /lib/libstdc++.so.6 \
+        /usr/lib/libpng16.so /usr/lib/libjpeg.so /usr/lib/libz.so /usr/lib/libcurl.so
+fi
 
 fetch_x5_lib() {
     local remote_path="$1"
