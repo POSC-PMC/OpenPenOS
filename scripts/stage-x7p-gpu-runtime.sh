@@ -154,6 +154,7 @@ for src_rel in (
     "mali/lib/libGLESv2.so.2",
     "mali/lib/libgbm.so.1",
     "lib/libwayland-client.so.0",
+    "lib/libwayland-server.so.0",
     "lib/libwayland-egl.so.1",
     "lib/libffi.so.7",
 ):
@@ -167,6 +168,7 @@ for link_name, target_name in (
     ("libGLESv2.so", "libGLESv2.so.2"),
     ("libgbm.so", "libgbm.so.1"),
     ("libwayland-client.so", "libwayland-client.so.0"),
+    ("libwayland-server.so", "libwayland-server.so.0"),
     ("libwayland-egl.so", "libwayland-egl.so.1"),
 ):
     lp = os.path.join(deps_lib, link_name)
