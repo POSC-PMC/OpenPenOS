@@ -60,9 +60,20 @@ stage_and_upload() {
         fi
     done
 
+    local use_sidecar=0
+    if grep -q '"useStockFalconSidecar"[[:space:]]*:[[:space:]]*true' "${PROFILE_JSON}"; then
+        use_sidecar=1
+        for req in miniapp libof_stock_sidecar.so; do
+            if [[ ! -f "${BUILD_DIR}/${req}" ]]; then
+                echo "[!] Missing ${BUILD_DIR}/${req} (required when useStockFalconSidecar=true). Run 'make -C openfalcon x7p-stock' first." >&2
+                exit 1
+            fi
+        done
+    fi
+
     local tmp_stage
     tmp_stage="$(mktemp -d)"
-    mkdir -p "${tmp_stage}/lib" "${tmp_stage}/bin"
+    mkdir -p "${tmp_stage}/lib" "${tmp_stage}/bin" "${tmp_stage}/logs"
     cp -f "${BUILD_DIR}/libfalcon.so" "${tmp_stage}/lib/"
     cp -f "${BUILD_DIR}/libJQuickBase.so" "${tmp_stage}/lib/"
     cp -f "${BUILD_DIR}/libjsapi_proxy.so" "${tmp_stage}/lib/"
@@ -70,7 +81,28 @@ stage_and_upload() {
     cp -f "${BUILD_DIR}/vue.runtime.common.prod.js" "${tmp_stage}/vue.runtime.common.prod.js"
     cp -f "${BUILD_DIR}/vue.runtime.common.prod.js" "${tmp_stage}/lib/vue.runtime.common.prod.js"
     cp -f "${BUILD_DIR}/miniapp_cli" "${tmp_stage}/bin/"
+    chmod 0755 "${tmp_stage}/bin/miniapp_cli"
+    if [[ -f "${BUILD_DIR}/miniapp" ]]; then
+        cp -f "${BUILD_DIR}/miniapp" "${tmp_stage}/bin/miniapp"
+        chmod 0755 "${tmp_stage}/bin/miniapp"
+    fi
+    if [[ -f "${BUILD_DIR}/libof_stock_sidecar.so" ]]; then
+        cp -f "${BUILD_DIR}/libof_stock_sidecar.so" "${tmp_stage}/lib/libof_stock_sidecar.so"
+        chmod 0755 "${tmp_stage}/lib/libof_stock_sidecar.so"
+    fi
+    if [[ -f "${BUILD_DIR}/libasound_module_pcm_ofshm.so" ]]; then
+        mkdir -p "${tmp_stage}/lib/alsa-lib"
+        cp -f "${BUILD_DIR}/libasound_module_pcm_ofshm.so" "${tmp_stage}/lib/alsa-lib/libasound_module_pcm_ofshm.so"
+        chmod 0755 "${tmp_stage}/lib/alsa-lib/libasound_module_pcm_ofshm.so"
+    fi
     cp -f "${PROFILE_JSON}" "${tmp_stage}/device_profile.json"
+
+    for app_name in openpen-home openfalcon-sysui; do
+        if [[ -d "${REPO_ROOT}/openfalcon/apps/${app_name}" ]]; then
+            mkdir -p "${tmp_stage}/apps/${app_name}"
+            cp -rf "${REPO_ROOT}/openfalcon/apps/${app_name}/." "${tmp_stage}/apps/${app_name}/"
+        fi
+    done
 
     if [[ "${X7P_SKIP_GPU_RUNTIME:-0}" != "1" ]]; then
         local gpu_rt="${X7P_GPU_RUNTIME_DIR:-${REPO_ROOT}/build/x7p-gpu-runtime}"
@@ -93,54 +125,99 @@ OF_ROOT="/userdisk/openfalcon"
 OF_SOCK="/tmp/openfalcon-dbg.socket"
 OF_LOG="${OF_ROOT}/openfalcon.log"
 
-stop_stock_dictpen() {
+stop_self_managed_weston() {
+    for pid in $(ps -ef | awk '/weston/ && (/wayland-of-/ || /\/of-wayland\// || /\/openfalcon\//) && !/awk/ {print $1}'); do
+        kill -TERM "$pid" 2>/dev/null || true
+    done
+    sleep 0.2
+    for pid in $(ps -ef | awk '/weston/ && (/wayland-of-/ || /\/of-wayland\// || /\/openfalcon\//) && !/awk/ {print $1}'); do
+        kill -9 "$pid" 2>/dev/null || true
+    done
+    rm -f /tmp/of-wayland/wayland-of-* 2>/dev/null || true
+}
+
+stop_all_falcon() {
+    if [ -f /tmp/guard_list ]; then
+        grep -v 'runDictPen' /tmp/guard_list > /tmp/guard_list.tmp 2>/dev/null || true
+        mv -f /tmp/guard_list.tmp /tmp/guard_list 2>/dev/null || true
+    fi
+    echo 0 > /tmp/app_crash_count 2>/dev/null || true
     for pid in $(ps -ef | awk '/guardian_run \/usr\/bin\/runDictPen/ && !/awk/ {print $1}'); do
         kill -9 "$pid" 2>/dev/null || true
     done
     for pid in $(ps -ef | awk '/\/usr\/bin\/runDictPen/ && !/guardian_run/ && !/awk/ {print $1}'); do
         kill -9 "$pid" 2>/dev/null || true
     done
-    killall -TERM miniapp 2>/dev/null || true
-    sleep 0.2
-    killall -9 miniapp 2>/dev/null || true
-    killall -9 weston 2>/dev/null || true
-    rm -f "${OF_SOCK}"
+    killall -TERM miniapp miniapp32 flutter_subengine 2>/dev/null || true
+    sleep 0.3
+    killall -9 miniapp miniapp32 flutter_subengine 2>/dev/null || true
+    stop_self_managed_weston
+    rm -f "${OF_SOCK}" /tmp/of-sub*.sock /tmp/of-stock-* /var/run/miniapp-dbg.socket.real
+    echo 0 > /tmp/app_crash_count 2>/dev/null || true
 }
 
 case "${1:-status}" in
     start)
-        stop_stock_dictpen
-        sleep 0.3
+        stop_all_falcon
+        sleep 0.2
+        mkdir -p "${OF_ROOT}/logs"
         EXTRA_SOCK=""
         if ps -ef | grep -q '[p]m-guard'; then
             rm -f /var/run/miniapp-dbg.socket.real
             EXTRA_SOCK="/var/run/miniapp-dbg.socket.real"
+        else
+            rm -f /var/run/miniapp-dbg.socket
+            EXTRA_SOCK="/var/run/miniapp-dbg.socket"
         fi
-        cd /oem/YoudaoDictPen/output
-        LD_LIBRARY_PATH="${OF_ROOT}/lib:/oem/YoudaoDictPen/output/libs:/etc/miniapp/jsapis:/etc/miniapp/messageknife" \
+
+        if grep -q '"useStockFalconSidecar"[[:space:]]*:[[:space:]]*true' "${OF_ROOT}/device_profile.json" 2>/dev/null && [ -x "${OF_ROOT}/bin/miniapp" ]; then
+            HOST_BIN="${OF_ROOT}/bin/miniapp"
+            OF_LD_PATH="${OF_ROOT}/lib:/usr/lib"
+        else
+            HOST_BIN="/usr/bin/miniapp"
+            OF_LD_PATH="${OF_ROOT}/lib:/oem/YoudaoDictPen/output/libs:/etc/miniapp/jsapis:/oem/secondary/etc/miniapp/jsapis:/etc/miniapp/messageknife:/usr/lib"
+        fi
+
+        if [ -r /proc/cmdline ]; then
+            for tok in $(cat /proc/cmdline); do
+                case "$tok" in
+                    serialno=*)
+                        val="${tok#serialno=}"
+                        [ -n "$val" ] && export SN="$val" serialno="$val"
+                        ;;
+                    slot_suffix=*)
+                        val="${tok#slot_suffix=}"
+                        [ -n "$val" ] && export SLOT="$val" slot_suffix="$val"
+                        ;;
+                esac
+            done
+        fi
+
+        cd /oem/YoudaoDictPen/output 2>/dev/null || cd "${OF_ROOT}"
+        LD_LIBRARY_PATH="${OF_LD_PATH}" \
         XDG_RUNTIME_DIR="/var/run" \
+        WAYLAND_DISPLAY="wayland-0" \
+        LC_ALL="zh_CN.utf8" \
+        OPENFALCON_VUE_RUNTIME="${OF_ROOT}/vue.runtime.common.prod.js" \
         OPENFALCON_PROFILE="${OF_ROOT}/device_profile.json" \
         OPENFALCON_SOCKET="${OF_SOCK}" \
         OPENFALCON_EXTRA_SOCKET="${EXTRA_SOCK}" \
-            nohup /usr/bin/miniapp > "${OF_LOG}" 2>&1 < /dev/null &
-        echo "OpenFalcon started (PID=$!, log=${OF_LOG}, socket=${OF_SOCK})"
+            nohup "${HOST_BIN}" > "${OF_LOG}" 2>&1 < /dev/null &
+        echo "OpenFalcon started (${HOST_BIN}, PID=$!, log=${OF_LOG}, socket=${OF_SOCK})"
         ;;
     stop)
-        killall -TERM miniapp 2>/dev/null || true
-        sleep 0.2
-        killall -9 miniapp 2>/dev/null || true
-        killall -9 weston 2>/dev/null || true
-        rm -f "${OF_SOCK}" /var/run/miniapp-dbg.socket.real
+        stop_all_falcon
         echo "OpenFalcon stopped."
         ;;
     restore)
-        stop_stock_dictpen
-        sleep 0.3
-        nohup /usr/bin/guardian_run /usr/bin/runDictPen > /dev/null 2>&1 < /dev/null &
+        stop_all_falcon
+        sleep 0.2
+        cd /oem/YoudaoDictPen/output 2>/dev/null || true
+        LC_ALL=zh_CN.utf8 nohup /usr/bin/guardian_run /usr/bin/runDictPen > /dev/null 2>&1 < /dev/null &
         echo "Restored stock Youdao miniapp supervisor (runDictPen)."
         ;;
     status)
-        ps -ef | grep -E 'miniapp|runDictPen' | grep -v grep || true
+        ps -ef | grep -E 'miniapp|runDictPen|weston' | grep -v grep || true
         if [ -S "${OF_SOCK}" ]; then
             "${OF_ROOT}/bin/miniapp_cli" --socket "${OF_SOCK}" ps || true
             "${OF_ROOT}/bin/miniapp_cli" --socket "${OF_SOCK}" memoryUsage || true
