@@ -47,8 +47,9 @@ get_current_desktop() {
 
 detect_touch_matrix() {
     if tr -d '\0' </proc/device-tree/compatible 2>/dev/null | grep -q "youdao,p5"; then
-        # P5: 480x960 scanout, 266x960 visible strip at x=107 -> 480/266, -107/266
-        printf '%s\n' "1.8045112782 0 -0.4022556391 0 1 0"
+        # P5: Linux 6.1 zinitix writes ZINITIX_X_RESOLUTION=479, so the 266px physical
+        # touch glass already spans normalized [0..1] 1:1 with DENIAL_OUTPUT_VIEWPORT.
+        printf '%s\n' ""
     else
         # X3S: 480x800 scanout, 254x800 visible strip at x=113 -> 480/254, -113/254
         printf '%s\n' "1.8897637795 0 -0.4448818898 0 1 0"
@@ -60,10 +61,14 @@ apply_touch_calibration() {
     mkdir -p /run/udev/rules.d
     if [ "${mode}" = "enable" ]; then
         matrix="$(detect_touch_matrix)"
-        cat > "${TOUCH_RULE}.tmp" <<EOF
+        if [ -n "${matrix}" ]; then
+            cat > "${TOUCH_RULE}.tmp" <<EOF
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="${matrix}"
 EOF
-        mv -f "${TOUCH_RULE}.tmp" "${TOUCH_RULE}"
+            mv -f "${TOUCH_RULE}.tmp" "${TOUCH_RULE}"
+        else
+            rm -f "${TOUCH_RULE}" "${TOUCH_RULE}.tmp"
+        fi
     else
         rm -f "${TOUCH_RULE}" "${TOUCH_RULE}.tmp"
     fi

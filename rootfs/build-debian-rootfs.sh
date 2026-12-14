@@ -34,7 +34,7 @@ cleanup_mounts() {
 }
 trap cleanup_mounts EXIT
 
-PKGS="systemd,systemd-sysv,systemd-timesyncd,udev,dbus,kmod,procps,iproute2,iputils-ping,openssh-server,alsa-utils,libasound2-plugins,pulseaudio,pulseaudio-utils,pulseaudio-module-bluetooth,upower,ffmpeg,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,gstreamer1.0-alsa,gstreamer1.0-libav,glib-networking,i2c-tools,evtest,v4l-utils,libdrm-tests,iw,wpasupplicant,wireless-regdb,bluez,rfkill,less,nano,ca-certificates,curl,weston,seatd,libseat1,libgl1-mesa-dri,libegl-mesa0,libgles2-mesa,mesa-utils-bin,libcairo2,libpangocairo-1.0-0,libpng16-16,libjpeg62-turbo,libwebp7,libcurl4,libsqlite3-0,libopencv-video406,libopencv-calib3d406,libopencv-features2d406,libopencv-imgproc406,libopencv-core406,fonts-wqy-microhei"
+PKGS="systemd,systemd-sysv,systemd-timesyncd,udev,dbus,kmod,procps,iproute2,iputils-ping,openssh-server,locales,alsa-utils,libasound2-plugins,pulseaudio,pulseaudio-utils,pulseaudio-module-bluetooth,upower,ffmpeg,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,gstreamer1.0-alsa,gstreamer1.0-libav,glib-networking,i2c-tools,evtest,v4l-utils,libdrm-tests,iw,wpasupplicant,wireless-regdb,bluez,rfkill,less,nano,ca-certificates,curl,weston,seatd,libseat1,libgl1-mesa-dri,libegl-mesa0,libgles2-mesa,mesa-utils-bin,libcairo2,libpangocairo-1.0-0,libpng16-16,libjpeg62-turbo,libwebp7,libcurl4,libsqlite3-0,libopencv-video406,libopencv-calib3d406,libopencv-features2d406,libopencv-imgproc406,libopencv-core406,fonts-wqy-microhei,fonts-noto-cjk,fonts-noto-color-emoji"
 
 if [ ! -x "${STAGE_DIR}/bin/bash" ]; then
     rm -rf "${STAGE_DIR}"
@@ -52,7 +52,8 @@ fi
 if [ ! -f "${STAGE_DIR}/usr/lib/aarch64-linux-gnu/dri/panfrost_dri.so" ] || \
    [ ! -f "${STAGE_DIR}/usr/lib/aarch64-linux-gnu/libopencv_video.so.406" ] || \
    [ ! -x "${STAGE_DIR}/usr/bin/ffmpeg" ] || \
-   [ ! -x "${STAGE_DIR}/usr/sbin/wpa_supplicant" ]; then
+   [ ! -x "${STAGE_DIR}/usr/sbin/wpa_supplicant" ] || \
+   [ ! -x "${STAGE_DIR}/usr/sbin/locale-gen" ]; then
     echo "[rootfs] Installing missing PKGS into existing ${STAGE_DIR} via chroot apt-get..."
     cp -f /etc/resolv.conf "${STAGE_DIR}/etc/resolv.conf"
     mount -t proc proc "${STAGE_DIR}/proc"
@@ -86,6 +87,87 @@ cat > "${STAGE_DIR}/etc/hosts" << 'EOF'
 127.0.0.1 localhost openpenos
 ::1       localhost ip6-localhost ip6-loopback
 EOF
+
+cat > "${STAGE_DIR}/etc/locale.gen" << 'EOF'
+en_US.UTF-8 UTF-8
+zh_CN.UTF-8 UTF-8
+EOF
+cat > "${STAGE_DIR}/etc/default/locale" << 'EOF'
+LANG=zh_CN.UTF-8
+LANGUAGE=zh_CN:zh
+EOF
+mkdir -p "${STAGE_DIR}/etc/fonts"
+cat > "${STAGE_DIR}/etc/fonts/local.conf" << 'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <alias>
+    <family>sans-serif</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>Noto Sans</family>
+      <family>Noto Sans JP</family>
+      <family>Noto Sans CJK JP</family>
+      <family>Noto Sans KR</family>
+      <family>Noto Sans CJK KR</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Sans Symbols</family>
+      <family>Noto Sans Symbols 2</family>
+      <family>Noto Sans Math</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>system-ui</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>Noto Sans</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Sans Symbols</family>
+      <family>Noto Sans Symbols 2</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>serif</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>DejaVu Serif</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>monospace</family>
+    <prefer>
+      <family>DejaVu Sans Mono</family>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>emoji</family>
+    <prefer>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+</fontconfig>
+EOF
+if [ -x "${STAGE_DIR}/usr/sbin/locale-gen" ]; then
+    mount -t proc proc "${STAGE_DIR}/proc"
+    for devnode in null zero urandom; do
+        touch "${STAGE_DIR}/dev/${devnode}" 2>/dev/null || true
+        mount --bind "/dev/${devnode}" "${STAGE_DIR}/dev/${devnode}"
+    done
+    chroot "${STAGE_DIR}" /usr/bin/env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+        /usr/sbin/locale-gen >/dev/null
+    cleanup_mounts
+fi
 
 # Set root password to 'openpenos' for SSH / serial console login
 PASS_HASH="$(openssl passwd -6 openpenos)"
@@ -591,6 +673,28 @@ if [ -x /opt/openpenos/bin/rtk_hciattach ] && ! pgrep -x rtk_hciattach >/dev/nul
     /opt/openpenos/bin/rtk_hciattach -n -s 115200 /dev/ttyS1 rtk_h5 >/dev/null 2>&1 &
 fi
 fi
+
+# Set IIO accelerometer polling rate (25 Hz)
+for iio in /sys/bus/iio/devices/iio:device*; do
+    if [ -r "$iio/in_accel_x_raw" ] && [ -w "$iio/sampling_frequency" ]; then
+        echo 25 > "$iio/sampling_frequency" 2>/dev/null || true
+    fi
+done
+
+# Configure 512 MiB ZRAM swap for 1 GB RAM stability
+if [ -b /dev/zram0 ] && ! grep -q '^/dev/zram0 ' /proc/swaps 2>/dev/null; then
+    modprobe zram 2>/dev/null || true
+    for alg in zstd lzo-rle lzo; do
+        if grep -qw "$alg" /sys/block/zram0/comp_algorithm 2>/dev/null; then
+            echo "$alg" > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+            break
+        fi
+    done
+    echo 536870912 > /sys/block/zram0/disksize 2>/dev/null || true
+    mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null || true
+    echo 80 > /proc/sys/vm/swappiness 2>/dev/null || true
+    echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
+fi
 EOF
 chmod 0755 "${STAGE_DIR}/usr/local/sbin/openpenos-hw-init.sh"
 
@@ -719,7 +823,7 @@ EOF
 cat > "${STAGE_DIR}/etc/systemd/system/openpenos-weston.service" << 'EOF'
 [Unit]
 Description=OpenPenOS Pure-Black Rotated Weston Compositor (Mali-G52 GLES2)
-After=systemd-user-sessions.service dbus.service openpenos-denial.service
+After=systemd-user-sessions.service dbus.service
 Conflicts=openpenos-denial.service
 
 [Service]
@@ -906,10 +1010,18 @@ if [ -f "${ROOT_DIR}/services/openpen-denial/openpenos-desktop" ]; then
         "${STAGE_DIR}/usr/local/sbin/openpenos-desktop"
 fi
 
+install -d "${STAGE_DIR}/etc/pam.d"
+cat > "${STAGE_DIR}/etc/pam.d/denial-nopass" << 'EOF'
+#%PAM-1.0
+auth    sufficient pam_permit.so
+account sufficient pam_permit.so
+EOF
+chmod 0644 "${STAGE_DIR}/etc/pam.d/denial-nopass"
+
 cat > "${STAGE_DIR}/etc/systemd/system/openpenos-denial.service" << 'EOF'
 [Unit]
 Description=OpenPenOS Second Desktop: Denial Compositor & Flutter Shell (Panfrost GLES)
-After=systemd-user-sessions.service dbus.service openpenos-hw-init.service openpenos-wifi.service openpenos-weston.service openpenos-miniapp.service
+After=systemd-user-sessions.service dbus.service openpenos-hw-init.service openpenos-wifi.service
 Wants=dbus.service upower.service
 Conflicts=openpenos-weston.service openpenos-miniapp.service
 OnFailure=openpenos-desktop-fallback.service

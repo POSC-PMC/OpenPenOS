@@ -6,6 +6,11 @@ set -o pipefail
 umask 077
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+case "${LANG:-C}" in
+    C|C.*|POSIX|"") export LANG=zh_CN.UTF-8 ;;
+    *) export LANG ;;
+esac
+export LANGUAGE="${LANGUAGE:-zh_CN:zh}"
 
 assets=$1
 state=$2
@@ -55,7 +60,7 @@ fi
 if [ -r "$state/hardware.conf" ]; then
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
-            DENIAL_DRM_CONNECTOR|DENIAL_PANEL_SCALE|DENIAL_PANEL_ORIENTATION|DENIAL_ALSA_PLAYBACK_PCM|DENIAL_POWER_DEVICE|DENIAL_BACKLIGHT|DENIAL_PERSIST_DIR|DENIAL_WIFI_INTERFACE|DENIAL_WPA_CONTROL_DIR|DENIAL_TOP_DASHBOARD|DENIAL_USE_STOCK_SHELL|DENIAL_ON_DEMAND_KEYBOARD)
+            DENIAL_DRM_CONNECTOR|DENIAL_PANEL_SCALE|DENIAL_PANEL_ORIENTATION|DENIAL_ALSA_PLAYBACK_PCM|DENIAL_POWER_DEVICE|DENIAL_BACKLIGHT|DENIAL_PERSIST_DIR|DENIAL_WIFI_INTERFACE|DENIAL_WPA_CONTROL_DIR|DENIAL_TOP_DASHBOARD|DENIAL_USE_STOCK_SHELL|DENIAL_ON_DEMAND_KEYBOARD|DENIAL_SHELL_PROFILE|DENIAL_SENSOR_AXIS_DATA|DENIAL_SENSOR_AXES|DENIAL_IIO_ACCEL_DIR|DENIAL_SETTINGS_SOFTWARE|DENIAL_REQUIRE_LOCK_PASSWORD|DENIAL_PAM_SERVICE|DENIAL_PEN_SESSION_AUTH)
                 export "$key=$value"
                 ;;
         esac
@@ -138,11 +143,11 @@ fi
 
 orientation=${DENIAL_PANEL_ORIENTATION:-portrait}
 if [ "$orientation" = "landscape" ]; then
-    grip="$(load_sys_cfg grip_hand 2>/dev/null || echo left)"
+    grip="$(load_sys_cfg grip_hand 2>/dev/null || echo right)"
     if [ "$grip" = "right" ]; then
-        panel_rotation=90
-    else
         panel_rotation=270
+    else
+        panel_rotation=90
     fi
 else
     panel_rotation=0
@@ -161,8 +166,13 @@ export XDG_CACHE_HOME=$state/cache
 export XDG_DATA_HOME=$persist/data
 export XDG_STATE_HOME=$persist/.local/state
 export XDG_RUNTIME_DIR=$state/run
-mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CONFIG_HOME/gtk-3.0" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
+if [ ! -f "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" ]; then
+    printf '[Settings]\ngtk-im-module=wayland\n' >"$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
+elif ! grep -q '^gtk-im-module=' "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" 2>/dev/null; then
+    printf '\ngtk-im-module=wayland\n' >>"$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
+fi
 
 if [ "${DENIAL_USE_STOCK_SHELL:-0}" != 1 ] && [ -s "$assets/denial-shell-aot.so" ]; then
     patched=$XDG_RUNTIME_DIR/denial-pen-shell
@@ -194,7 +204,6 @@ export DENIAL_PORT_LOADER=$loader
 export DENIAL_PORT_LIBRARY_PATH=$library_path
 export DENIAL_PEN_SYSTEM_HELPER=$assets/openpenos-denial-system.sh
 export DENIAL_PEN_VOLUME_HELPER=$assets/openpenos-denial-volume.sh
-export DENIAL_PEN_SESSION_AUTH=1
 chmod 700 "$DENIAL_COMPOSITOR_BINARY" "$DENIAL_PEN_SYSTEM_HELPER" "$DENIAL_PEN_VOLUME_HELPER"
 
 if [ -z "${DENIAL_ALSA_PLAYBACK_PCM:-}" ]; then
@@ -204,14 +213,91 @@ if [ -z "${DENIAL_ALSA_PLAYBACK_PCM:-}" ]; then
         export DENIAL_ALSA_PLAYBACK_PCM="plug:spk_dmix"
     fi
 fi
-
-if [ ! -e "$XDG_DATA_HOME/fonts" ]; then
-    ln -s "$runtime/share/fonts" "$XDG_DATA_HOME/fonts"
+if [ -z "${DENIAL_SENSOR_AXES:-}" ] && tr -d '\0' </proc/device-tree/compatible 2>/dev/null | grep -q "youdao,p5"; then
+    export DENIAL_SENSOR_AXES="x,-y"
 fi
+
+ln -sfn "$runtime/share/fonts" "$XDG_DATA_HOME/fonts"
+export LIBINPUT_QUIRKS_DIR=$system/usr/share/libinput
+
+write_denial_fonts_conf() {
+    local out="$1"
+    local desktop_fonts_dir=""
+    if [ -n "${DENIAL_PORT_DESKTOP:-}" ] && [ -d "${DENIAL_PORT_DESKTOP}/usr/share/fonts" ]; then
+        desktop_fonts_dir="  <dir>${DENIAL_PORT_DESKTOP}/usr/share/fonts</dir>"
+    fi
+    cat >"$out" <<EOF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <dir>$runtime/share/fonts</dir>
+$desktop_fonts_dir
+  <dir prefix="xdg">fonts</dir>
+  <cachedir prefix="xdg">fontconfig</cachedir>
+  <alias>
+    <family>sans-serif</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>Noto Sans</family>
+      <family>Noto Sans JP</family>
+      <family>Noto Sans CJK JP</family>
+      <family>Noto Sans KR</family>
+      <family>Noto Sans CJK KR</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Sans Symbols</family>
+      <family>Noto Sans Symbols 2</family>
+      <family>Noto Sans Math</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>system-ui</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>Noto Sans</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Sans Symbols</family>
+      <family>Noto Sans Symbols 2</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>serif</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>DejaVu Serif</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>monospace</family>
+    <prefer>
+      <family>DejaVu Sans Mono</family>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>emoji</family>
+    <prefer>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+</fontconfig>
+EOF
+}
 
 # Mainline Mesa 25.0 Panfrost + KMSRO configuration (with EGL_ANDROID_native_fence_sync)
 export XKB_CONFIG_ROOT=$system/usr/share/X11/xkb
-export FONTCONFIG_FILE=$assets/fonts.conf
+write_denial_fonts_conf "$XDG_RUNTIME_DIR/denial-fonts.conf"
+export FONTCONFIG_FILE=$XDG_RUNTIME_DIR/denial-fonts.conf
 if [ -d "$panfrost_libs/dri" ]; then
     export DENIAL_PANFROST_DIR=$panfrost_dir
     export GBM_BACKENDS_PATH=$panfrost_libs/gbm
@@ -232,7 +318,22 @@ MALI_LIB=
 . "$assets/desktop-runtime.sh"
 . "$assets/audio-runtime.sh"
 
+GPU_DEVFREQ=""
+GPU_SAVED_MIN_FREQ=""
+for df in /sys/class/devfreq/*.gpu; do
+    [ -d "$df" ] || continue
+    GPU_DEVFREQ=$df
+    if [ -r "$df/min_freq" ] && [ -r "$df/available_frequencies" ] && grep -qw 300000000 "$df/available_frequencies"; then
+        GPU_SAVED_MIN_FREQ=$(cat "$df/min_freq" 2>/dev/null || true)
+        echo 300000000 > "$df/min_freq" 2>/dev/null || true
+    fi
+    break
+done
+
 cleanup_session() {
+    if [ -n "${GPU_DEVFREQ}" ] && [ -n "${GPU_SAVED_MIN_FREQ}" ]; then
+        echo "${GPU_SAVED_MIN_FREQ}" > "${GPU_DEVFREQ}/min_freq" 2>/dev/null || true
+    fi
     stop_audio
     stop_session_bus
 }
@@ -240,12 +341,13 @@ trap cleanup_session EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 
+export DENIAL_SHELL_PROFILE=${DENIAL_SHELL_PROFILE:-mobile}
 export DENIAL_MOBILE_DEFAULT_FULLSCREEN=${DENIAL_MOBILE_DEFAULT_FULLSCREEN:-1}
 export DENIAL_RESIZE_ON_SCREEN_KEYBOARD=${DENIAL_RESIZE_ON_SCREEN_KEYBOARD:-1}
+export DENIAL_ON_DEMAND_KEYBOARD=${DENIAL_ON_DEMAND_KEYBOARD:-1}
 if welcome_window_exceeds_output "$panel_width" "$panel_height" "$panel_rotation" "${DENIAL_PANEL_SCALE:-1}"; then
     export DENIAL_DEFER_WELCOME=1
     export DENIAL_FIT_INITIAL_WINDOWS=1
-    export DENIAL_ON_DEMAND_KEYBOARD=${DENIAL_ON_DEMAND_KEYBOARD:-1}
     DENIAL_TOP_DASHBOARD=${DENIAL_TOP_DASHBOARD:-1}
 fi
 if [ "${DENIAL_TOP_DASHBOARD:-0}" = 1 ]; then
@@ -254,10 +356,69 @@ else
     unset DENIAL_TOP_DASHBOARD
 fi
 
+ensure_denial_nopass_settings() {
+    local cfg="$XDG_CONFIG_HOME/denial/settings.json"
+    [ -s "$cfg" ] || return 1
+    /usr/bin/perl -MJSON::PP -e '
+        use strict;
+        use warnings;
+        my ($path) = @ARGV;
+        open my $fh, "<", $path or exit 0;
+        local $/;
+        my $raw = <$fh>;
+        close $fh;
+        my $doc = eval { decode_json($raw) };
+        exit 0 unless ref($doc) eq "HASH";
+        $doc->{power} = {} unless ref($doc->{power}) eq "HASH";
+        my $changed = 0;
+        if (!exists $doc->{power}{idleLockEnabled} || $doc->{power}{idleLockEnabled}) {
+            $doc->{power}{idleLockEnabled} = JSON::PP::false;
+            $changed = 1;
+        }
+        if (ref($doc->{display}) eq "HASH" && $doc->{display}{rotationLocked}) {
+            $doc->{display}{rotationLocked} = JSON::PP::false;
+            $changed = 1;
+        }
+        exit 0 unless $changed;
+        $doc->{revision} = ($doc->{revision} || 1) + 1;
+        my $tmp = "$path.openpenos.$$";
+        open my $out, ">", $tmp or exit 0;
+        print $out JSON::PP->new->utf8->pretty->canonical->encode($doc);
+        close $out or exit 0;
+        rename $tmp, $path;
+    ' "$cfg" 2>/dev/null || true
+}
+
 setup_desktop_apps
+write_denial_fonts_conf "$XDG_RUNTIME_DIR/denial-fonts.conf"
+export FONTCONFIG_FILE=$XDG_RUNTIME_DIR/denial-fonts.conf
 export DENIAL_PEN_VOLUME_HELPER=$assets/openpenos-denial-volume.sh
 export DENIAL_PEN_SYSTEM_HELPER=$assets/openpenos-denial-system.sh
-export DENIAL_PEN_SESSION_AUTH=1
+if [ "${DENIAL_REQUIRE_LOCK_PASSWORD:-0}" = 1 ]; then
+    export DENIAL_PEN_SESSION_AUTH=1
+else
+    unset DENIAL_PEN_SESSION_AUTH
+    if [ ! -f /etc/pam.d/denial-nopass ] && [ "$(id -u)" = 0 ] && [ -w /etc/pam.d ]; then
+        printf '#%%PAM-1.0\nauth    sufficient pam_permit.so\naccount sufficient pam_permit.so\n' >/etc/pam.d/denial-nopass
+        chmod 0644 /etc/pam.d/denial-nopass
+    fi
+    if [ -r /etc/pam.d/denial-nopass ]; then
+        export DENIAL_PAM_SERVICE=${DENIAL_PAM_SERVICE:-denial-nopass}
+    fi
+    if [ -s "$XDG_CONFIG_HOME/denial/settings.json" ]; then
+        ensure_denial_nopass_settings
+    else
+        (
+            for _ in $(seq 1 30); do
+                if [ -s "$XDG_CONFIG_HOME/denial/settings.json" ]; then
+                    ensure_denial_nopass_settings
+                    break
+                fi
+                sleep 0.5
+            done
+        ) >/dev/null 2>&1 &
+    fi
+fi
 
 # Register one-tap launcher card inside Denial to switch back to OpenFalcon desktop
 mkdir -p "$XDG_RUNTIME_DIR/denial-bin" "$XDG_DATA_HOME/applications"

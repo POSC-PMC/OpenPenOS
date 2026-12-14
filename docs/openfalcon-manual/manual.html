@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenFalcon 介绍手册（原厂寄宿形态）</title>
+  <style>
+    @page {
+      size: 210mm 297mm;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 210mm;
+      background: #060911;
+      font-family: "Noto Sans CJK SC", "WenQuanYi Zen Hei", system-ui, sans-serif;
+      color: #0F172A;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    code, pre, .mono {
+      font-family: "WenQuanYi Zen Hei Mono", "Noto Sans Mono CJK SC", monospace;
+    }
+
+    .page {
+      width: 210mm;
+      height: 297mm;
+      position: relative;
+      overflow: hidden;
+      break-after: page;
+      page-break-after: always;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .page:last-child {
+      break-after: auto;
+      page-break-after: auto;
+    }
+
+    /* ---------- DARK HERO PAGES (1 & 8) ---------- */
+    .page-dark {
+      background:
+        radial-gradient(circle at 92% 6%, rgba(29, 143, 225, 0.24) 0%, rgba(29, 143, 225, 0.05) 32%, transparent 56%),
+        radial-gradient(circle at 8% 92%, rgba(56, 189, 248, 0.16) 0%, transparent 48%),
+        linear-gradient(155deg, #050811 0%, #091122 52%, #0B152A 100%);
+      color: #F8FAFC;
+      padding: 16mm 17mm 14mm 17mm;
+    }
+
+    .cover-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+      margin-bottom: 7mm;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 4mm;
+    }
+
+    .eyebrow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2mm;
+      padding: 1.6mm 3.8mm;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(29, 143, 225, 0.12);
+      color: #7DD3FC;
+      font-size: 8.2pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .cover-hero {
+      position: relative;
+      z-index: 2;
+      margin-bottom: 5.5mm;
+    }
+
+    .cover-kicker {
+      font-size: 10pt;
+      font-weight: 700;
+      color: #38BDF8;
+      letter-spacing: 0.08em;
+      margin: 0 0 2.5mm 0;
+    }
+
+    .cover-title {
+      font-size: 36pt;
+      font-weight: 900;
+      line-height: 1.08;
+      margin: 0 0 3mm 0;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+    }
+
+    .cover-title span {
+      color: #38BDF8;
+    }
+
+    .cover-headline {
+      font-size: 16.5pt;
+      font-weight: 700;
+      line-height: 1.35;
+      color: #E2E8F0;
+      margin: 0 0 3.5mm 0;
+    }
+
+    .cover-sub {
+      font-size: 10pt;
+      line-height: 1.55;
+      color: #94A3B8;
+      margin: 0;
+      max-width: 165mm;
+    }
+
+    .device-showcase {
+      position: relative;
+      z-index: 2;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 4.5mm;
+      padding: 4mm 5mm;
+      margin-bottom: 5mm;
+    }
+
+    .showcase-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3mm;
+      font-size: 8.2pt;
+      color: #94A3B8;
+    }
+
+    .showcase-tag {
+      color: #38BDF8;
+      font-weight: 700;
+    }
+
+    .strip-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 3.5mm;
+    }
+
+    .pen-bezel {
+      background: #04060B;
+      border: 1.4px solid #25324B;
+      border-radius: 3.6mm;
+      padding: 2.2mm 3mm;
+      display: flex;
+      align-items: center;
+      gap: 3mm;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .pen-screen {
+      flex: 1;
+      background: #000000;
+      border-radius: 2mm;
+      overflow: hidden;
+      border: 1px solid #1E293B;
+    }
+
+    .pen-screen img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .pen-tip-deco {
+      width: 6mm;
+      height: 18mm;
+      border-radius: 2mm;
+      background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.8mm;
+      flex-shrink: 0;
+    }
+
+    .pen-dot {
+      width: 1.8mm;
+      height: 1.8mm;
+      border-radius: 50%;
+      background: #38BDF8;
+      opacity: 0.75;
+    }
+
+    .pen-caption-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 1.5mm;
+      font-size: 7.8pt;
+      color: #94A3B8;
+    }
+
+    .pillar-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3.8mm;
+      margin-bottom: auto;
+    }
+
+    .pillar-card {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 3.5mm;
+      padding: 3.8mm 4.2mm;
+    }
+
+    .pillar-head {
+      display: flex;
+      align-items: center;
+      gap: 2.2mm;
+      margin-bottom: 1.5mm;
+    }
+
+    .pillar-num {
+      font-size: 8pt;
+      font-weight: 800;
+      color: #050811;
+      background: #38BDF8;
+      padding: 0.5mm 1.8mm;
+      border-radius: 1.2mm;
+    }
+
+    .pillar-title {
+      font-size: 10.5pt;
+      font-weight: 800;
+      color: #F8FAFC;
+      margin: 0;
+    }
+
+    .pillar-desc {
+      font-size: 8.6pt;
+      line-height: 1.48;
+      color: #CBD5E1;
+      margin: 0;
+    }
+
+    .dark-footer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 3.5mm;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 8pt;
+      color: #94A3B8;
+      margin-top: 4mm;
+    }
+
+    /* ---------- LIGHT EDITORIAL PAGES (2-7) ---------- */
+    .page-light {
+      background: #F8FAFC;
+      color: #0F172A;
+      padding: 13mm 15mm 12mm 15mm;
+    }
+
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 3mm;
+      border-bottom: 1.5px solid #E2E8F0;
+      margin-bottom: 4.5mm;
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 7.8pt;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 0.8mm 2.6mm;
+      border-radius: 1.4mm;
+      margin-bottom: 1.5mm;
+    }
+
+    .tag-blue { background: #E0F2FE; color: #0369A1; }
+    .tag-emerald { background: #ECFDF5; color: #047857; }
+    .tag-violet { background: #F5F3FF; color: #6D28D9; }
+    .tag-amber { background: #FEF3C7; color: #B45309; }
+
+    .page-h1 {
+      font-size: 17pt;
+      font-weight: 900;
+      line-height: 1.2;
+      color: #0F172A;
+      margin: 0;
+    }
+
+    .header-meta {
+      text-align: right;
+      font-size: 8pt;
+      color: #64748B;
+      line-height: 1.4;
+    }
+
+    .page-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4mm;
+    }
+
+    .page-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 2.8mm;
+      border-top: 1px solid #E2E8F0;
+      margin-top: 3.5mm;
+      font-size: 7.8pt;
+      color: #64748B;
+    }
+
+    .page-num {
+      font-weight: 800;
+      color: #0F172A;
+    }
+
+    /* Common Card & Typography Helpers */
+    .lead-box {
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-left: 4px solid #0284C7;
+      border-radius: 3mm;
+      padding: 3.4mm 4.2mm;
+    }
+
+    .lead-box.emerald { border-left-color: #059669; }
+    .lead-box.violet { border-left-color: #7C3AED; }
+    .lead-box.amber { border-left-color: #D97706; }
+
+    .lead-title {
+      font-size: 10.2pt;
+      font-weight: 800;
+      color: #0F172A;
+      margin: 0 0 1.2mm 0;
+    }
+
+    .lead-text {
+      font-size: 9pt;
+      line-height: 1.52;
+      color: #334155;
+      margin: 0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3.8mm;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 3.2mm;
+    }
+
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 3mm;
+      padding: 3.4mm 3.8mm;
+    }
+
+    .card-tint-blue { background: #F0F9FF; border-color: #BAE6FD; }
+    .card-tint-emerald { background: #ECFDF5; border-color: #A7F3D0; }
+    .card-tint-violet { background: #F5F3FF; border-color: #DDD6FE; }
+    .card-tint-amber { background: #FFFBEB; border-color: #FDE68A; }
+    .card-tint-rose { background: #FFF1F2; border-color: #FECDD3; }
+
+    .card-h {
+      font-size: 9.8pt;
+      font-weight: 800;
+      color: #0F172A;
+      margin: 0 0 1.8mm 0;
+      display: flex;
+      align-items: center;
+      gap: 2mm;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 7.4pt;
+      font-weight: 800;
+      padding: 0.4mm 1.8mm;
+      border-radius: 1.2mm;
+    }
+
+    .badge-blue { background: #0284C7; color: #FFFFFF; }
+    .badge-emerald { background: #059669; color: #FFFFFF; }
+    .badge-violet { background: #7C3AED; color: #FFFFFF; }
+    .badge-amber { background: #D97706; color: #FFFFFF; }
+    .badge-slate { background: #334155; color: #FFFFFF; }
+    .badge-soft-blue { background: #E0F2FE; color: #0369A1; }
+    .badge-soft-emerald { background: #D1FAE5; color: #065F46; }
+    .badge-soft-violet { background: #EDE9FE; color: #5B21B6; }
+
+    .ul-clean {
+      margin: 0;
+      padding-left: 4.2mm;
+      font-size: 8.6pt;
+      line-height: 1.5;
+      color: #334155;
+    }
+
+    .ul-clean li {
+      margin-bottom: 1.1mm;
+    }
+
+    .ul-clean li:last-child {
+      margin-bottom: 0;
+    }
+
+    .p-sm {
+      font-size: 8.6pt;
+      line-height: 1.5;
+      color: #334155;
+      margin: 0;
+    }
+
+    .svg-panel {
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 3.2mm;
+      padding: 3.2mm 3.6mm;
+    }
+
+    .panel-caption {
+      font-size: 8.4pt;
+      font-weight: 800;
+      color: #0F172A;
+      margin: 0 0 2mm 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .panel-subcap {
+      font-size: 7.6pt;
+      font-weight: 600;
+      color: #64748B;
+    }
+
+    /* Tables */
+    table.clean-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.1pt;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 2.5mm;
+      overflow: hidden;
+    }
+
+    table.clean-table th {
+      background: #0F172A;
+      color: #F8FAFC;
+      text-align: left;
+      padding: 2.1mm 2.6mm;
+      font-weight: 700;
+      font-size: 8pt;
+    }
+
+    table.clean-table td {
+      padding: 2mm 2.6mm;
+      border-top: 1px solid #E2E8F0;
+      color: #1E293B;
+      vertical-align: top;
+      line-height: 1.42;
+    }
+
+    table.clean-table tr:nth-child(even) td {
+      background: #F8FAFC;
+    }
+
+    /* Dark Bezel Screenshot Frame on Light Pages */
+    .shot-frame {
+      background: #070A10;
+      border: 1.5px solid #1E293B;
+      border-radius: 3mm;
+      padding: 2mm;
+    }
+
+    .shot-box {
+      background: #000000;
+      border-radius: 1.8mm;
+      overflow: hidden;
+    }
+
+    .shot-box img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .shot-note {
+      font-size: 7.7pt;
+      color: #CBD5E1;
+      margin-top: 1.5mm;
+      padding: 0 1mm;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Code blocks */
+    .code-box {
+      background: #0B1220;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 2.8mm;
+      padding: 3.2mm 3.8mm;
+      color: #E2E8F0;
+      font-size: 8.2pt;
+      line-height: 1.5;
+      white-space: pre;
+      overflow: hidden;
+    }
+
+    .code-comment { color: #64748B; }
+    .code-cmd { color: #38BDF8; font-weight: 700; }
+
+    .inline-code {
+      background: #E2E8F0;
+      color: #0F172A;
+      padding: 0.2mm 1.3mm;
+      border-radius: 1mm;
+      font-size: 7.9pt;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== PAGE 1: COVER ==================== -->
+  <section class="page page-dark">
+    <div class="cover-top">
+      <div class="brand-lockup">
+        <!-- Geometric Dual-Wing F Logo matching openfalcon-hub/miniapp/assets/icon.png -->
+        <svg width="44" height="44" viewBox="0 0 64 64" aria-label="OpenFalcon Logo">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#080D16" stroke="#26538D" stroke-width="2.5"/>
+          <polygon points="16,28 38,14 47,14 23,30 16,30" fill="#1E88E5"/>
+          <rect x="16" y="33" width="9" height="17" rx="1.5" fill="#1E88E5"/>
+          <polygon points="25,38 39,27 47,27 25,44" fill="#38BDF8"/>
+        </svg>
+        <div>
+          <div style="font-size: 13pt; font-weight: 900; letter-spacing: 0.03em; color: #FFFFFF;">OpenFalcon</div>
+          <div style="font-size: 8pt; color: #94A3B8;">POSC-PMC 开源词典笔生态底座</div>
+        </div>
+      </div>
+      <div class="eyebrow-pill">MIT CLEAN-ROOM OPEN SOURCE · STOCK-HOSTED</div>
+    </div>
+
+    <div class="cover-hero">
+      <p class="cover-kicker">产品与开发者全景介绍手册</p>
+      <h1 class="cover-title">Open<span>Falcon</span></h1>
+      <h2 class="cover-headline">生长在原厂固件里的次世代词典笔开源应用底座</h2>
+      <p class="cover-sub">
+        无需刷机、不动系统分区、10 秒看门狗自动回滚。面向玩家，它让你同时拥有原厂查词稳定性与开源生态自由度；面向开发者，它用统一 SDK 与 Sidecar 多引擎架构，彻底终结「一机一编」与 QuickJS 牢笼。
+      </p>
+    </div>
+
+    <div class="device-showcase">
+      <div class="showcase-label-row">
+        <span class="showcase-tag">真机实拍 · 纯黑 Material Design 3 条形屏交互</span>
+        <span>Youdao X3S (800×254) / Youdao P5 (960×266) · Mali-G52 GLES2</span>
+      </div>
+      <div class="strip-stack">
+        <div>
+          <div class="pen-bezel">
+            <div class="pen-tip-deco">
+              <div class="pen-dot"></div>
+              <div class="pen-dot" style="opacity:0.35"></div>
+            </div>
+            <div class="pen-screen">
+              <img src="file:///home/xiaoheng/Documents/youdao/OpenPenOS/build/x3s-stock-cache/verify_hub.png" alt="OpenFalcon Hub 热切换与控制界面" />
+            </div>
+          </div>
+          <div class="pen-caption-row">
+            <span>OpenFalcon Hub：框架热切换 · A/B 签名 OTA · 连按 5 次电源键紧急回原厂</span>
+            <span>800×254 Strip UI</span>
+          </div>
+        </div>
+        <div>
+          <div class="pen-bezel">
+            <div class="pen-tip-deco">
+              <div class="pen-dot"></div>
+              <div class="pen-dot" style="opacity:0.35"></div>
+            </div>
+            <div class="pen-screen">
+              <img src="file:///home/xiaoheng/Documents/youdao/OpenPenOS/docs/openfalcon-manual/assets/p5_sysui_toppanel.png" alt="OpenFalcon P5 模块化控制与通知中心" />
+            </div>
+          </div>
+          <div class="pen-caption-row">
+            <span>openfalcon-sysui：解耦的系统顶部下滑控制栏、媒体卡片与通知中心（未来开放定制）</span>
+            <span>Youdao P5 · 960×266</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pillar-grid">
+      <div class="pillar-card">
+        <div class="pillar-head">
+          <span class="pillar-num">01</span>
+          <h3 class="pillar-title">零分区改动，原厂无损共生</h3>
+        </div>
+        <p class="pillar-desc">纯用户态寄宿于数据区，像安装普通小程序一样启用，100% 保留原厂查词、正版词库与扫译调校。</p>
+      </div>
+      <div class="pillar-card">
+        <div class="pillar-head">
+          <span class="pillar-num">02</span>
+          <h3 class="pillar-title">四重防砖保护，10 秒逃生</h3>
+        </div>
+        <p class="pillar-desc">静态守护进程提供 10 秒看门狗异常自动回滚、连按 5 次电源键强制退回原厂、A/B 签名更新与一键卸载。</p>
+      </div>
+      <div class="pillar-card">
+        <div class="pillar-head">
+          <span class="pillar-num">03</span>
+          <h3 class="pillar-title">抹平硬件差异，一包通跑全系</h3>
+        </div>
+        <p class="pillar-desc">屏蔽 32/64 位、uClibc/glibc、Wayland/KMS 与各代屏幕长宽比差异，内置全能标准库终结自编 .so 苦日子。</p>
+      </div>
+      <div class="pillar-card">
+        <div class="pillar-head">
+          <span class="pillar-num">04</span>
+          <h3 class="pillar-title">Sidecar 解放，桌面亦可解耦</h3>
+        </div>
+        <p class="pillar-desc">原生运行 Flutter (Dart AOT) 等现代引擎，告别 QuickJS 限制；桌面与 SysUI 独立解耦，即将开放第三方定制。</p>
+      </div>
+    </div>
+
+    <div class="dark-footer">
+      <span>OpenFalcon · 100% Clean-Room MIT Open Source</span>
+      <span>原厂寄宿形态介绍手册 · 2026</span>
+      <span>01 / 08</span>
+    </div>
+  </section>
+
+  <!-- ==================== PAGE 2: WHAT & WHY ==================== -->
+  <section class="page page-light">
+    <header class="page-header">
+      <div>
+        <span class="section-tag tag-blue">01 · 核心定位与破局</span>
+        <h1 class="page-h1">什么是原厂寄宿形态 OpenFalcon？</h1>
+      </div>
+      <div class="header-meta">
+        <div>POSC-PMC / OpenFalcon</div>
+        <div>Clean-Room Architecture</div>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="lead-box">
+        <h2 class="lead-title">一句话定义：不动原厂一颗螺丝的「第二应用引擎」</h2>
+        <p class="lead-text">
+          <strong>OpenFalcon</strong> 是一套基于 <strong>MIT 开源协议</strong> 从零实现的词典笔应用运行时与微桌面底座。除了服务开源固件 OpenPenOS，它更核心的形态是<strong>「原厂寄宿形态」</strong>——直接以标准用户态包寄宿在未刷机的有道词典笔原厂系统（YoudaoOS）中，让用户和开发者在不触碰系统分区的前提下，获得完整的次世代开源应用生态与现代开发体验。
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card card-tint-rose">
+          <h3 class="card-h"><span class="badge badge-slate">用户侧痛点</span> 折腾与稳妥的死结</h3>
+          <ul class="ul-clean">
+            <li><strong>新笔跑不了老应用：</strong>X7 Pro、X6 Pro、P5 等 64 位新机型在原厂固件下无法直接加载早期 32 位 <code>uClibc-ng</code> 原生插件，大量经典第三方应用失效。</li>
+            <li><strong>界面封闭千篇一律：</strong>原厂桌面、控制栏与交互高度固化，难以自定义布局、主题或后台能力。</li>
+            <li><strong>刷机代价与心理门槛高：</strong>传统改机需要拆机或刷写系统分区，一旦失误便面临变砖风险、失去原厂正版词库与离线查词体验。</li>
+          </ul>
+        </div>
+        <div class="card card-tint-blue">
+          <h3 class="card-h"><span class="badge badge-blue">开发者侧痛点</span> 嵌入式开发炼狱</h3>
+          <ul class="ul-clean">
+            <li><strong>一机一编 ABI 噩梦：</strong>需同时适配 <code>armv7l</code> / <code>aarch64</code>、<code>uClibc-ng</code> / <code>glibc 2.23~2.36</code>、Wayland / KMS / FBDEV 与十余种屏幕尺寸。</li>
+            <li><strong>原厂 JSAPI 残缺：</strong>缺少二进制随机读写、流式网络、全文检索数据库，逼迫开发者重复编译捆绑 <code>libcurl</code>、<code>sqlite</code>、<code>popen</code> 等原生 <code>.so</code>。</li>
+            <li><strong>被死死锁在 QuickJS 牢笼：</strong>老旧 ES 引擎算力与语法受限，无法引入 Flutter、复杂图形渲染或现代大型开源客户端项目。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="svg-panel">
+        <div class="panel-caption">
+          <span>「双擎共生」架构全景图：原厂系统与 OpenFalcon 如何在同一台笔上安全协作</span>
+          <span class="panel-subcap">Zero Boot/System Partition Modification</span>
+        </div>
+        <svg viewBox="0 0 680 218" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+            </marker>
+            <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+            </marker>
+          </defs>
+
+          <!-- Left Column: Stock OS -->
+          <rect x="8" y="10" width="178" height="196" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+          <rect x="8" y="10" width="178" height="28" rx="10" fill="#334155"/>
+          <rect x="8" y="26" width="178" height="12" fill="#334155"/>
+          <text x="97" y="29" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800">原厂系统 YoudaoOS (不动分区)</text>
+          <rect x="20" y="48" width="154" height="36" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+          <text x="97" y="63" text-anchor="middle" fill="#0F172A" font-size="10" font-weight="700">原厂查词 / 正版词库 / 扫描引擎</text>
+          <text x="97" y="77" text-anchor="middle" fill="#64748B" font-size="8.5">100% 原汁原味保留，随时秒切回</text>
+          <rect x="20" y="94" width="154" height="44" rx="6" fill="#FFFFFF" stroke="#CBD5E1"/>
+          <text x="97" y="110" text-anchor="middle" fill="#0F172A" font-size="10" font-weight="700">硬件内核 &amp; OEM 守护进程</text>
+          <text x="97" y="124" text-anchor="middle" fill="#64748B" font-size="8.5">Wayland / KMS / 电源 / 音频 / 按键</text>
+          <rect x="20" y="148" width="154" height="46" rx="6" fill="#E2E8F0" stroke="#94A3B8"/>
+          <text x="97" y="166" text-anchor="middle" fill="#1E293B" font-size="9.5" font-weight="700">只读系统分区 (/oem, boot)</text>
+          <text x="97" y="182" text-anchor="middle" fill="#475569" font-size="8.5">OpenFalcon 永不改写此区域</text>
+
+          <!-- Middle Column: OpenFalcon Hub -->
+          <rect x="220" y="10" width="204" height="196" rx="10" fill="#ECFDF5" stroke="#059669" stroke-width="1.8"/>
+          <rect x="220" y="10" width="204" height="28" rx="10" fill="#059669"/>
+          <rect x="220" y="26" width="204" height="12" fill="#059669"/>
+          <text x="322" y="29" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800">OpenFalcon Hub 安全引导与守护</text>
+
+          <rect x="233" y="48" width="178" height="42" rx="6" fill="#FFFFFF" stroke="#6EE7B7"/>
+          <text x="322" y="64" text-anchor="middle" fill="#065F46" font-size="10" font-weight="800">小程序入口 (8080261207849201)</text>
+          <text x="322" y="79" text-anchor="middle" fill="#334155" font-size="7.7">原厂点击即启 · 内置 libjsapi_ofbridge (&lt;15KB)</text>
+
+          <rect x="233" y="100" width="178" height="48" rx="6" fill="#FFFFFF" stroke="#6EE7B7"/>
+          <text x="322" y="116" text-anchor="middle" fill="#065F46" font-size="10" font-weight="800">静态守护进程 of-agent (musl)</text>
+          <text x="322" y="130" text-anchor="middle" fill="#334155" font-size="8.5">10s 看门狗回滚 · 5×电源键逃生 · A/B 签名OTA</text>
+          <text x="322" y="142" text-anchor="middle" fill="#64748B" font-size="8">零系统 libc 版本依赖，全机型通用</text>
+
+          <rect x="233" y="158" width="178" height="36" rx="6" fill="#D1FAE5" stroke="#34D399"/>
+          <text x="322" y="174" text-anchor="middle" fill="#064E3B" font-size="9.5" font-weight="800">隔离存储区 /userdisk/openfalcon</text>
+          <text x="322" y="187" text-anchor="middle" fill="#065F46" font-size="8.2">支持一键完整卸载还原，零残留</text>
+
+          <!-- Right Column: OpenFalcon Runtime -->
+          <rect x="458" y="10" width="214" height="196" rx="10" fill="#F0F9FF" stroke="#0284C7" stroke-width="1.8"/>
+          <rect x="458" y="10" width="214" height="28" rx="10" fill="#0284C7"/>
+          <rect x="458" y="26" width="214" height="12" fill="#0284C7"/>
+          <text x="565" y="29" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800">OpenFalcon 次世代底座生态</text>
+
+          <rect x="470" y="48" width="190" height="38" rx="6" fill="#FFFFFF" stroke="#7DD3FC"/>
+          <text x="565" y="63" text-anchor="middle" fill="#0369A1" font-size="10" font-weight="800">解耦桌面 &amp; SysUI 插件层</text>
+          <text x="565" y="77" text-anchor="middle" fill="#334155" font-size="8.5">openpen-home / openfalcon-sysui / 第三方桌面</text>
+
+          <rect x="470" y="94" width="190" height="48" rx="6" fill="#FFFFFF" stroke="#7DD3FC"/>
+          <text x="565" y="110" text-anchor="middle" fill="#0369A1" font-size="10" font-weight="800">核心 Runtime &amp; SDK 标准库</text>
+          <text x="565" y="124" text-anchor="middle" fill="#334155" font-size="8.5">加固 QuickJS · 240spx 自适应 · 统一虚拟路径</text>
+          <text x="565" y="136" text-anchor="middle" fill="#64748B" font-size="8">GLES2/KMS 双渲染 · Net / SQLite FTS5 / AI</text>
+
+          <rect x="470" y="150" width="190" height="44" rx="6" fill="#EDE9FE" stroke="#8B5CF6"/>
+          <text x="565" y="166" text-anchor="middle" fill="#5B21B6" font-size="10" font-weight="800">Sidecar 扩展子引擎矩阵</text>
+          <text x="565" y="180" text-anchor="middle" fill="#4C1D95" font-size="7.6">compat-flutter-v1 (Dart AOT) · compat32 · mpv</text>
+
+          <!-- Arrows -->
+          <line x1="186" y1="68" x2="218" y2="68" stroke="#059669" stroke-width="2" marker-end="url(#arr-g)"/>
+          <line x1="220" y1="122" x2="188" y2="122" stroke="#059669" stroke-width="2" marker-end="url(#arr-g)"/>
+          <line x1="424" y1="74" x2="456" y2="74" stroke="#0284C7" stroke-width="2" marker-end="url(#arr-b)"/>
+          <line x1="458" y1="122" x2="426" y2="122" stroke="#0284C7" stroke-width="2" marker-end="url(#arr-b)"/>
+        </svg>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4 class="card-h"><span class="badge badge-soft-blue">Clean-Room</span> 100% 自研合规</h4>
+          <p class="p-sm">不提取、不打包任何有道专有二进制资产，全套运行时与 C++ 插件 ABI 完全独立清洁室实现。</p>
+        </div>
+        <div class="card">
+          <h4 class="card-h"><span class="badge badge-soft-emerald">即装即用</span> 零刷机门槛</h4>
+          <p class="p-sm">不依赖解锁 Bootloader 或串口拆机，原厂系统装上 Hub 小程序即可自动识别硬件并完成部署。</p>
+        </div>
+        <div class="card">
+          <h4 class="card-h"><span class="badge badge-soft-violet">可扩展</span> 上限无封顶</h4>
+          <p class="p-sm">轻量化应用跑在极速 QuickJS 上，重型与跨平台大作通过 Sidecar 子引擎运行，性能与轻量兼得。</p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>OpenFalcon 产品与开发者介绍手册 · MIT 开源项目</span>
+      <span class="page-num">02 / 08</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGE 3: FOR USERS (1) ANTI-BRICK ==================== -->
+  <section class="page page-light">
+    <header class="page-header">
+      <div>
+        <span class="section-tag tag-emerald">02 · 用户篇（一）：安全零门槛</span>
+        <h1 class="page-h1">像装小程序一样安全：四重防砖金钟罩</h1>
+      </div>
+      <div class="header-meta">
+        <div>Stock-Hosted Safety</div>
+        <div>Dead-Man's Switch &amp; Panic Escape</div>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="lead-box emerald">
+        <h2 class="lead-title">放心地折腾：最坏的结果也只是 10 秒后自动回到原厂桌面</h2>
+        <p class="lead-text">
+          对于绝大多数学生和日常用户，「能不能用」的前提是「笔千万不能变砖、原厂查词不能丢」。OpenFalcon 的寄宿方案通过独立静态守护进程 <code>of-agent</code>（不依赖宿主系统任何动态库版本）与纯数据区隔离，把风险降到与安装普通小程序同等水平。
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card card-tint-emerald">
+          <h3 class="card-h"><span class="badge badge-emerald">防线 1</span> 零系统分区写入</h3>
+          <p class="p-sm">所有运行时文件、桌面组件与扩展引擎全部隔离存放在用户数据区 <code>/userdisk/openfalcon</code>，绝不刷写 <code>boot</code>、<code>rootfs</code> 或原厂 <code>/oem</code> 分区，原厂系统始终完好如初。</p>
+        </div>
+        <div class="card card-tint-emerald">
+          <h3 class="card-h"><span class="badge badge-emerald">防线 2</span> 10 秒看门狗自动回滚</h3>
+          <p class="p-sm">每次切换进入 OpenFalcon 或完成升级时，守护进程启动 <strong>10 秒倒计时（Dead-Man's Switch）</strong>。若新引擎未在 10 秒内完成健康握手，系统自动接管并切回原厂系统。</p>
+        </div>
+        <div class="card card-tint-emerald">
+          <h3 class="card-h"><span class="badge badge-emerald">防线 3</span> 连按 5 次电源键紧急逃生</h3>
+          <p class="p-sm">内置硬件按键监听通道：无论何时遇到界面卡死、误配置或第三方应用异常，只要<strong>连续快速按下 5 次电源键</strong>，立即触发物理级紧急逃生，秒回原厂。</p>
+        </div>
+        <div class="card card-tint-emerald">
+          <h3 class="card-h"><span class="badge badge-emerald">防线 4</span> A/B 签名 OTA 与一键还原</h3>
+          <p class="p-sm">所有核心组件与扩展均经 <strong>Ed25519 数字签名</strong>校验，更新采用 A/B 双槽位原子切换；不想使用时可在面板内一键清理回原厂，不留垃圾。</p>
+        </div>
+      </div>
+
+      <div class="svg-panel">
+        <div class="panel-caption">
+          <span>双引擎热切换与紧急回滚流程（无需重启设备）</span>
+          <span class="panel-subcap">Hot-Switch &amp; Auto-Rollback Flow</span>
+        </div>
+        <svg viewBox="0 0 680 96" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A"/>
+            </marker>
+            <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+            </marker>
+          </defs>
+          <rect x="6" y="12" width="142" height="50" rx="8" fill="#F1F5F9" stroke="#64748B" stroke-width="1.5"/>
+          <text x="77" y="33" text-anchor="middle" fill="#0F172A" font-size="10.5" font-weight="800">1. 原厂系统桌面</text>
+          <text x="77" y="49" text-anchor="middle" fill="#475569" font-size="8.5">点开 OpenFalcon Hub</text>
+
+          <line x1="148" y1="37" x2="178" y2="37" stroke="#0F172A" stroke-width="1.8" marker-end="url(#arr-s)"/>
+
+          <rect x="180" y="12" width="152" height="50" rx="8" fill="#ECFDF5" stroke="#059669" stroke-width="1.5"/>
+          <text x="256" y="33" text-anchor="middle" fill="#065F46" font-size="10.5" font-weight="800">2. 签名校验 &amp; 热切</text>
+          <text x="256" y="49" text-anchor="middle" fill="#047857" font-size="8.5">拉起看门狗 10s 倒计时</text>
+
+          <line x1="332" y1="37" x2="362" y2="37" stroke="#0F172A" stroke-width="1.8" marker-end="url(#arr-s)"/>
+
+          <rect x="364" y="12" width="146" height="50" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"/>
+          <text x="437" y="33" text-anchor="middle" fill="#0369A1" font-size="10.5" font-weight="800">3. OpenFalcon 桌面</text>
+          <text x="437" y="49" text-anchor="middle" fill="#0284C7" font-size="8.5">握手成功 · 畅享全部生态</text>
+
+          <line x1="510" y1="37" x2="540" y2="37" stroke="#0F172A" stroke-width="1.8" marker-end="url(#arr-s)"/>
+
+          <rect x="542" y="12" width="132" height="50" rx="8" fill="#FFF1F2" stroke="#E11D48" stroke-width="1.5"/>
+          <text x="608" y="33" text-anchor="middle" fill="#9F1239" font-size="10.5" font-weight="800">随时秒回原厂</text>
+          <text x="608" y="49" text-anchor="middle" fill="#BE123C" font-size="8.5">点按钮 / 5×电源 / 超时</text>
+
+          <!-- Bottom return arc -->
+          <path d="M 608 62 L 608 82 L 77 82 L 77 65" fill="none" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arr-r)"/>
+          <rect x="242" y="72" width="196" height="18" rx="4" fill="#FEF2F2"/>
+          <text x="340" y="84" text-anchor="middle" fill="#B91C1C" font-size="8.2" font-weight="700">无需重启 · 秒级恢复原厂桌面查词</text>
+        </svg>
+      </div>
+
+      <div class="grid-2">
+        <div class="shot-frame">
+          <div class="shot-box">
+            <img src="file:///home/xiaoheng/Documents/youdao/OpenPenOS/build/x3s-stock-cache/verify_hub.png" alt="OpenFalcon Hub 管理面板" />
+          </div>
+          <div class="shot-note">
+            <span>OpenFalcon Hub：热切回原厂 &amp; 槽位管理</span>
+            <span>实机截图</span>
+          </div>
+        </div>
+        <div class="shot-frame">
+          <div class="shot-box">
+            <img src="file:///home/xiaoheng/Documents/youdao/OpenPenOS/build/x3s-stock-cache/verify_settings.png" alt="OpenFalcon 纯黑设置页" />
+          </div>
+          <div class="shot-note">
+            <span>纯黑高对比系统设置 · 180° 左右手翻转</span>
+            <span>实机截图</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>OpenFalcon 产品与开发者介绍手册 · MIT 开源项目</span>
+      <span class="page-num">03 / 08</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGE 4: FOR USERS (2) ECOSYSTEM & DEVICES ==================== -->
+  <section class="page page-light">
+    <header class="page-header">
+      <div>
+        <span class="section-tag tag-emerald">03 · 用户篇（二）：打破跨代次元壁</span>
+        <h1 class="page-h1">老应用不废，次世代大作直接跑</h1>
+      </div>
+      <div class="header-meta">
+        <div>Addon Ecosystem &amp; Device Matrix</div>
+        <div>32-bit Legacy + 64-bit Flutter</div>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="grid-2">
+        <div class="card card-tint-blue">
+          <h3 class="card-h"><span class="badge badge-blue">向下兼容</span> 64 位新笔救活 32 位老应用</h3>
+          <p class="p-sm" style="margin-bottom: 1.8mm;">
+            早期经典第三方小程序（如针对 R3 等老机型构建的 <code>.amr</code>）往往附带 32 位 <code>uClibc-ng</code> 原生库。在 X7 Pro、X6 Pro、P5 等 64 位新笔的原厂环境里，这些应用会直接报错无法运行。
+          </p>
+          <p class="p-sm">
+            OpenFalcon 内置 <strong><code>compat32-uclibc</code> 兼容子引擎</strong>，自携带 32 位动态链接器与运行库闭包，自动拦截并托管运行存量 32 位应用，让新旗舰无缝继承全部老生态。
+          </p>
+        </div>
+        <div class="card card-tint-violet">
+          <h3 class="card-h"><span class="badge badge-violet">向上突破</span> 按需加装 Addon 扩展</h3>
+          <p class="p-sm" style="margin-bottom: 1.8mm;">
+            OpenFalcon 核心运行时保持 <strong>3–5 MB</strong> 极致苗条，<code>&lt;50ms</code> 瞬时启动且静止时 <code>0fps</code> 休眠省电；重型能力通过 Hub 按需下载安装，不装不占空间：
+          </p>
+          <ul class="ul-clean">
+            <li><strong><code>compat-flutter-v1</code>：</strong>解锁完整 Flutter (Dart AOT + Skia) 大型应用，流畅运行社区移植的 <strong>PiliPlus</strong> 等现代客户端；</li>
+            <li><strong><code>media-mpv-v1</code>：</strong>按需增强音视频硬/软解播放能力。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel-caption" style="margin-bottom: 1.5mm;">
+          <span>全系机型适配与性能分档矩阵（基于 OpenFalcon 仓库内置硬件 Profile）</span>
+          <span class="panel-subcap">已覆盖 RV1106 / CV1826 / RK3566 / RK3562</span>
+        </div>
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th style="width: 19%;">设备型号</th>
+              <th style="width: 19%;">SoC / 架构</th>
+              <th style="width: 18%;">条形屏规格</th>
+              <th style="width: 16%;">系统环境</th>
+              <th style="width: 28%;">OpenFalcon 生态支持档位</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>有道 X7 Pro</strong><br/><span style="color:#64748B;font-size:7.3pt;">popcorn_platform</span></td>
+              <td>RK3562<br/><code>4×A53 aarch64</code></td>
+              <td><code>936×280</code> (32bpp)<br/>KMS / Weston + Mali-G52</td>
+              <td>1 GB+ 内存<br/><code>glibc 2.36</code></td>
+              <td><span class="badge badge-soft-violet">Pro 旗舰档</span> 全功能 + <code>compat32</code> + <code>compat-flutter-v1</code> 首发主力</td>
+            </tr>
+            <tr>
+              <td><strong>有道 X6 Pro (X62)</strong><br/><span style="color:#64748B;font-size:7.3pt;">melon_platform</span></td>
+              <td>RK3562<br/><code>4×A53 aarch64</code></td>
+              <td>Wayland (Weston 11)<br/>Mali-G52 GPU</td>
+              <td>1 GB 内存<br/><code>glibc 2.36</code></td>
+              <td><span class="badge badge-soft-violet">Pro 旗舰档</span> 与 X7 Pro 同 ABI，<code>Flutter</code> 与 <code>mpv</code> 原生运行</td>
+            </tr>
+            <tr>
+              <td><strong>有道 P5</strong><br/><span style="color:#64748B;font-size:7.3pt;">almond_platform</span></td>
+              <td>RK3566<br/><code>4×A55 aarch64</code></td>
+              <td><code>960×266</code> (32bpp)<br/>Wayland + Mali-G52</td>
+              <td>1 GB 内存<br/>原厂 <code>glibc 2.29</code></td>
+              <td><span class="badge badge-soft-violet">Pro 旗舰档</span> 通过 Sidecar 私有 <code>glibc 2.36</code> 闭包免重编直跑 Flutter</td>
+            </tr>
+            <tr>
+              <td><strong>有道 X3S</strong><br/><span style="color:#64748B;font-size:7.3pt;">x3s_platform</span></td>
+              <td>RK3566<br/><code>4×A55 aarch64</code></td>
+              <td><code>800×254</code> (32bpp)<br/>Wayland + Mali-G52</td>
+              <td>512 MB–1 GB<br/>原厂 / OpenPenOS</td>
+              <td><span class="badge badge-soft-blue">Pro / 条件档</span> 1 GB 版全功能；512 MB 版自动启用后台回收策略防 OOM</td>
+            </tr>
+            <tr>
+              <td><strong>有道 X5 / X6 Pro (X61)</strong><br/><span style="color:#64748B;font-size:7.3pt;">coco / melon (CV1826)</span></td>
+              <td>CV1826<br/><code>armv7l</code></td>
+              <td>FBDEV / KMS<br/>无 3D GPU</td>
+              <td>128–256 MB<br/><code>glibc 2.23</code></td>
+              <td><span class="badge badge-soft-emerald">Lite 轻量档</span> 纯黑 QuickJS / Vue2 / OpenFalcon SDK 应用高速流畅运行</td>
+            </tr>
+            <tr>
+              <td><strong>有道 R3</strong><br/><span style="color:#64748B;font-size:7.3pt;">y11_platform</span></td>
+              <td>RV1106<br/><code>单核 A7 armv7l</code></td>
+              <td><code>640×172</code> (16bpp)<br/>KMS 270° + tslib</td>
+              <td>128 MB 内存<br/><code>uClibc-ng</code></td>
+              <td><span class="badge badge-soft-emerald">Lite 轻量档</span> 低内存自动状态快照恢复；自动拦截重型 Flutter 应用防闪退</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3 class="card-h"><span class="badge badge-amber">贴心细节</span> 专为词典笔打磨的系统级交互体验</h3>
+        <div class="grid-3" style="margin-top: 1mm;">
+          <div>
+            <div style="font-weight:800;font-size:8.6pt;color:#0F172A;margin-bottom:0.8mm;">180° 左右手握持翻转</div>
+            <p class="p-sm">在支持机型（X3S / P5 等）上启用左手模式后，OpenFalcon 与 Sidecar 应用同步实现屏幕与触控 180° 硬件级翻转。</p>
+          </div>
+          <div>
+            <div style="font-weight:800;font-size:8.6pt;color:#0F172A;margin-bottom:0.8mm;">纯黑高对比省电护眼</div>
+            <p class="p-sm">严格采用 <code>#000000</code> 纯黑底色与 Google HCT 动态色彩，配合 <code>0fps</code> 静止休眠，显著降低 OLED 屏幕功耗。</p>
+          </div>
+          <div>
+            <div style="font-weight:800;font-size:8.6pt;color:#0F172A;margin-bottom:0.8mm;">通用兜底绝不闪退</div>
+            <p class="p-sm">低配笔误点高配专属应用时，C++ 宿主优雅弹出高对比 Guard Page 提示硬件或扩展需求，告别无声闪退。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>OpenFalcon 产品与开发者介绍手册 · MIT 开源项目</span>
+      <span class="page-num">04 / 08</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGE 5: FOR DEVS (1) SDK & HARDWARE ABSTRACTION ==================== -->
+  <section class="page page-light">
+    <header class="page-header">
+      <div>
+        <span class="section-tag tag-blue">04 · 开发者篇（一）：硬件抽象与统一 SDK</span>
+        <h1 class="page-h1">把硬件泥潭留给底座，把创作效率还给你</h1>
+      </div>
+      <div class="header-meta">
+        <div>@openfalcon/sdk &amp; device_profile.json</div>
+        <div>Write Once, Run Across All Pens</div>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div>
+        <div class="panel-caption" style="margin-bottom: 1.5mm;">
+          <span>开发者体验前后对比：从「嵌入式苦力」回归「现代应用开发」</span>
+          <span class="panel-subcap">Before vs After OpenFalcon</span>
+        </div>
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th style="width: 22%;">开发维度</th>
+              <th style="width: 37%;">过去：直面原厂碎片化地狱</th>
+              <th style="width: 41%;">现在：OpenFalcon SDK 统一抽象</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>原生扩展编译</strong></td>
+              <td>为 <code>armv7l</code>/<code>aarch64</code> × <code>uClibc</code>/<code>glibc</code> 配 4+ 套交叉工具链，每个应用私塞 <code>libcurl</code>/<code>sqlite.so</code></td>
+              <td><strong>90% 场景零 <code>.so</code></strong>：内置流式网络、FTS5 数据库与块读写；一次打包纯 JS/TS 通跑全系机型</td>
+            </tr>
+            <tr>
+              <td><strong>存储路径差异</strong></td>
+              <td>硬编码 <code>/userdata</code>、<code>/userdisk</code> 或踩中 R3 极小 <code>/tmp</code> 空间溢出坑</td>
+              <td><strong>统一虚拟路径协议</strong>：<code>app://</code> · <code>data://</code> · <code>tmp://</code> · <code>shared://</code> 自动映射至对应目录</td>
+            </tr>
+            <tr>
+              <td><strong>条形屏长宽比</strong></td>
+              <td>从 <code>640×172</code> 到 <code>960×280</code> 长宽比从 3.15 跨到 3.72，按宽度适配在矮屏纵向溢出裁切</td>
+              <td><strong>独创 <code>240spx</code> 高度基准单位</strong>：纵向永远刚好一屏放下不裁切，横向交给 Flexbox 自然延展</td>
+            </tr>
+            <tr>
+              <td><strong>15 倍内存跨度</strong></td>
+              <td>128 MB 机型切后台直接 OOM，开发者被迫自己写两套状态保存与恢复代码</td>
+              <td><strong><code>definePageState</code> 声明式托管</strong>：128 MB 档切走即毁并自动快照 JSON，返回时无感恢复</td>
+            </tr>
+            <tr>
+              <td><strong>硬件怪癖处理</strong></td>
+              <td>踩 P5 <code>keepScreenOn</code> 假点击、KMS 270° 旋转、16bpp 色带、dB 音量曲线等暗坑</td>
+              <td><strong><code>device_profile.json</code> + 自动降级</strong>：底座统一吞掉怪癖，SDK 暴露归一化能力探测</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="svg-panel">
+        <div class="panel-caption">
+          <span>240spx 条形屏高度基准自适应：一套布局代码无裁切适配全系屏幕</span>
+          <span class="panel-subcap">1spx = screenHeight / 240.0</span>
+        </div>
+        <svg viewBox="0 0 680 108" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <!-- R3 -->
+          <rect x="8" y="10" width="214" height="62" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
+          <rect x="16" y="18" width="198" height="46" rx="4" fill="#000000" stroke="#059669" stroke-width="1.4"/>
+          <rect x="22" y="23" width="60" height="36" rx="3" fill="#064E3B"/>
+          <rect x="87" y="23" width="121" height="36" rx="3" fill="#1E293B"/>
+          <text x="52" y="44" text-anchor="middle" fill="#6EE7B7" font-size="8.5" font-weight="700">240spx 高</text>
+          <text x="147" y="44" text-anchor="middle" fill="#E2E8F0" font-size="8.5">Flexbox 横向宽 893spx</text>
+          <text x="115" y="88" text-anchor="middle" fill="#0F172A" font-size="8.5" font-weight="800">Youdao R3 · 640×172 (16bpp)</text>
+          <text x="115" y="100" text-anchor="middle" fill="#059669" font-size="7.8">1spx ≈ 0.717px · 纵向零溢出</text>
+
+          <!-- X3S -->
+          <rect x="242" y="10" width="196" height="62" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
+          <rect x="250" y="16" width="180" height="50" rx="4" fill="#000000" stroke="#0284C7" stroke-width="1.4"/>
+          <rect x="256" y="21" width="56" height="40" rx="3" fill="#0C4A6E"/>
+          <rect x="317" y="21" width="107" height="40" rx="3" fill="#1E293B"/>
+          <text x="284" y="44" text-anchor="middle" fill="#7DD3FC" font-size="8.5" font-weight="700">240spx 高</text>
+          <text x="370" y="44" text-anchor="middle" fill="#E2E8F0" font-size="8.5">横向 756spx</text>
+          <text x="340" y="88" text-anchor="middle" fill="#0F172A" font-size="8.5" font-weight="800">Youdao X3S · 800×254 (32bpp)</text>
+          <text x="340" y="100" text-anchor="middle" fill="#0284C7" font-size="7.8">1spx ≈ 1.058px · 物理屏居中裁切</text>
+
+          <!-- P5 -->
+          <rect x="458" y="10" width="214" height="62" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
+          <rect x="466" y="15" width="198" height="52" rx="4" fill="#000000" stroke="#7C3AED" stroke-width="1.4"/>
+          <rect x="472" y="20" width="58" height="42" rx="3" fill="#4C1D95"/>
+          <rect x="535" y="20" width="123" height="42" rx="3" fill="#1E293B"/>
+          <text x="501" y="44" text-anchor="middle" fill="#DDD6FE" font-size="8.5" font-weight="700">240spx 高</text>
+          <text x="596" y="44" text-anchor="middle" fill="#E2E8F0" font-size="8.5">Flexbox 横向宽 823spx</text>
+          <text x="565" y="88" text-anchor="middle" fill="#0F172A" font-size="8.5" font-weight="800">Youdao P5 · 960×280 / 266</text>
+          <text x="565" y="100" text-anchor="middle" fill="#7C3AED" font-size="7.8">1spx ≈ 1.167px · 高对比自适应</text>
+        </svg>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-h"><span class="badge badge-blue">标准内置模块</span> 告别 90% 自造 .so</h3>
+          <ul class="ul-clean">
+            <li><code>@openfalcon/sdk/net</code>：流式 <code>downloadToFile</code>（零 JS 堆占用）、SSE 流式迭代（直连 LLM）、WebSocket。</li>
+            <li><code>@openfalcon/sdk/sqlite</code>：内置开启 <strong>FTS5 全文检索</strong> 的 SQLite3，无需私塞数 MB 数据库库。</li>
+            <li><code>@openfalcon/sdk/fs &amp; ai</code>：大词库随机块读写、流式解压，以及扫描拼接图与实时麦克风波形桥接。</li>
+            <li><code>@openfalcon/sdk/device &amp; media</code>：归一化音量/亮度、安全常亮、物理按键监听与后台音频焦点联动。</li>
+          </ul>
+        </div>
+        <div class="card card-tint-amber">
+          <h3 class="card-h"><span class="badge badge-amber">贴心防护</span> ~1.5 KB 双入口原厂兜底桩</h3>
+          <p class="p-sm" style="margin-bottom: 1.8mm;">
+            使用 <code>@openfalcon/vite-plugin</code> 打包的通用 <code>.amr</code> 应用，在 OpenFalcon 上零开销直进现代 ES 模块入口；同时构建器会自动在根目录注入仅 <strong>~1.5 KB 的 <code>BC_VERSION=1</code> 原厂提示桩</strong>。
+          </p>
+          <p class="p-sm">
+            如果未安装 OpenFalcon 的原厂用户误装了你的应用，点开后会看到清晰的<strong>「请先安装 OpenFalcon + 返回桌面」</strong>高对比提示卡片——<strong>绝不白屏、绝不闪退</strong>，彻底免去开发者被误会“应用写坏了”的售后烦恼。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>OpenFalcon 产品与开发者介绍手册 · MIT 开源项目</span>
+      <span class="page-num">05 / 08</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGE 6: FOR DEVS (2) SIDECAR ARCHITECTURE ==================== -->
+  <section class="page page-light">
+    <header class="page-header">
+      <div>
+        <span class="section-tag tag-violet">05 · 开发者篇（二）：Sidecar 子引擎框架</span>
+        <h1 class="page-h1" style="font-size: 15.2pt;">彻底逃离 QuickJS 牢笼：原生与 Flutter 开发</h1>
+      </div>
+      <div class="header-meta" style="white-space: nowrap;">
+        <div>SubEngineHostController + SHM / DMA-BUF</div>
+        <div>compat-flutter-v1 Architecture</div>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="lead-box violet">
+        <h2 class="lead-title">轻重分离：工具用 QuickJS 瞬开，重应用靠 Sidecar 自由飞翔</h2>
+        <p class="lead-text">
+          QuickJS 适合做毫秒级启动的小工具，但面对复杂状态管理、高性能动画、现成开源项目移植或现代多语言工程时，JS 单线程沙盒往往力不从心。OpenFalcon 独创 <strong>Sidecar 兼容子引擎框架</strong>：核心运行时仅保持 3–5 MB，而重型应用通过隔离的 Sidecar 子进程运行（首期已落地 <code>compat32-uclibc</code> 与 <code>compat-flutter-v1</code>），无缝融入宿主合成与交互管线。
+        </p>
+      </div>
+
+      <div class="svg-panel">
+        <div class="panel-caption">
+          <span>Sidecar 进程协同管线：只写业务逻辑，100% 白嫖宿主系统级交互与输入法</span>
+          <span class="panel-subcap">Zero-Window-Conflict Headless Embedder</span>
+        </div>
+        <svg viewBox="0 0 680 164" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7C3AED"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Host Process -->
+          <rect x="8" y="8" width="246" height="148" rx="9" fill="#F0F9FF" stroke="#0284C7" stroke-width="1.6"/>
+          <rect x="8" y="8" width="246" height="25" rx="9" fill="#0284C7"/>
+          <rect x="8" y="21" width="246" height="12" fill="#0284C7"/>
+          <text x="131" y="25" text-anchor="middle" fill="#FFFFFF" font-size="10.2" font-weight="800">OpenFalcon 宿主进程 (libfalcon.so)</text>
+
+          <rect x="20" y="42" width="222" height="32" rx="5" fill="#FFFFFF" stroke="#7DD3FC"/>
+          <text x="131" y="56" text-anchor="middle" fill="#0369A1" font-size="9.5" font-weight="800">SubEngineHostController &amp; 代理 Canvas</text>
+          <text x="131" y="68" text-anchor="middle" fill="#475569" font-size="8">进程托管 · MemAvailable 动态水位回收</text>
+
+          <rect x="20" y="80" width="222" height="32" rx="5" fill="#FFFFFF" stroke="#7DD3FC"/>
+          <text x="131" y="94" text-anchor="middle" fill="#0369A1" font-size="9.5" font-weight="800">Gles2Renderer 统一硬件合成器</text>
+          <text x="131" y="106" text-anchor="middle" fill="#475569" font-size="8">180° 左右手翻转 · 下拉控制栏 · 电源菜单 · 截图</text>
+
+          <rect x="20" y="118" width="222" height="30" rx="5" fill="#FFFFFF" stroke="#7DD3FC"/>
+          <text x="131" y="131" text-anchor="middle" fill="#0369A1" font-size="9.5" font-weight="800">宿主输入法 &amp; 边缘手势识别</text>
+          <text x="131" y="142" text-anchor="middle" fill="#475569" font-size="8">纯黑拼音 OSK · 笔尖扫描 / 语音转写 · 左滑返回</text>
+
+          <!-- Center Channels -->
+          <rect x="272" y="28" width="136" height="44" rx="6" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.3"/>
+          <text x="340" y="44" text-anchor="middle" fill="#5B21B6" font-size="8.8" font-weight="800">OPENFALCON_SHM_FD</text>
+          <text x="340" y="57" text-anchor="middle" fill="#4C1D95" font-size="7.8">双缓冲共享内存帧通道</text>
+          <text x="340" y="67" text-anchor="middle" fill="#6D28D9" font-size="7.5">(支持 SCM_RIGHTS DMA-BUF 零拷贝)</text>
+
+          <rect x="272" y="92" width="136" height="44" rx="6" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.3"/>
+          <text x="340" y="108" text-anchor="middle" fill="#5B21B6" font-size="8.8" font-weight="800">OPENFALCON_IPC_FD</text>
+          <text x="340" y="121" text-anchor="middle" fill="#4C1D95" font-size="7.8">SOCK_SEQPACKET 控制通道</text>
+          <text x="340" y="131" text-anchor="middle" fill="#6D28D9" font-size="7.5">Touch / Back / IME / ChannelRpc</text>
+
+          <line x1="254" y1="50" x2="270" y2="50" stroke="#7C3AED" stroke-width="1.8" marker-start="url(#arr-v)" marker-end="url(#arr-v)"/>
+          <line x1="410" y1="50" x2="426" y2="50" stroke="#7C3AED" stroke-width="1.8" marker-start="url(#arr-v)" marker-end="url(#arr-v)"/>
+          <line x1="254" y1="114" x2="270" y2="114" stroke="#7C3AED" stroke-width="1.8" marker-start="url(#arr-v)" marker-end="url(#arr-v)"/>
+          <line x1="410" y1="114" x2="426" y2="114" stroke="#7C3AED" stroke-width="1.8" marker-start="url(#arr-v)" marker-end="url(#arr-v)"/>
+
+          <!-- Right: Sidecar Process -->
+          <rect x="428" y="8" width="244" height="148" rx="9" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.6"/>
+          <rect x="428" y="8" width="244" height="25" rx="9" fill="#7C3AED"/>
+          <rect x="428" y="21" width="244" height="12" fill="#7C3AED"/>
+          <text x="550" y="25" text-anchor="middle" fill="#FFFFFF" font-size="10.2" font-weight="800">独立 Sidecar 扩展子进程</text>
+
+          <rect x="440" y="42" width="220" height="32" rx="5" fill="#FFFFFF" stroke="#C4B5FD"/>
+          <text x="550" y="56" text-anchor="middle" fill="#5B21B6" font-size="9.5" font-weight="800">私有动态链接器 &amp; 运行库闭包</text>
+          <text x="550" y="68" text-anchor="middle" fill="#475569" font-size="8">自带 glibc 2.36 / uClibc，彻底无视原厂固件老库</text>
+
+          <rect x="440" y="80" width="220" height="34" rx="5" fill="#FFFFFF" stroke="#C4B5FD"/>
+          <text x="550" y="94" text-anchor="middle" fill="#5B21B6" font-size="9.5" font-weight="800">compat-flutter-v1 (Dart AOT + Skia)</text>
+          <text x="550" y="107" text-anchor="middle" fill="#475569" font-size="8">~1200 行无头 Embedder + 裁剪中英 ICU 数据</text>
+
+          <rect x="440" y="120" width="220" height="28" rx="5" fill="#EDE9FE" stroke="#A78BFA"/>
+          <text x="550" y="138" text-anchor="middle" fill="#4C1D95" font-size="8.6" font-weight="700">未来可扩展：Rust / C++ / Wasm / 模拟器 / WebView</text>
+        </svg>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-h"><span class="badge badge-violet">杀手锏 1</span> 私有 glibc 闭包，免重编 20 GB 引擎</h3>
+          <p class="p-sm">
+            类似 P5 原厂固件仅提供 <code>glibc 2.29</code>。传统方案要为此交叉重编庞大引擎；<code>compat-flutter-v1</code> 在包内自携带 <code>ld-linux-aarch64.so.1</code>（<code>glibc 2.36</code>）私有链接命名空间，实现<strong>全系 64 位机型一包通跑</strong>。
+          </p>
+        </div>
+        <div class="card">
+          <h3 class="card-h"><span class="badge badge-violet">杀手锏 2</span> 天然继承输入法与系统交互</h3>
+          <p class="p-sm">
+            Sidecar 作为纯无头渲染引擎，不抢占 Wayland 顶层窗口。应用天然白嫖宿主的<strong>屏幕居中裁切、180° 翻转、左边缘返回、下拉控制栏</strong>，以及内置的<strong>纯黑拼音、笔尖扫描与语音转写输入法</strong>。
+          </p>
+        </div>
+        <div class="card">
+          <h3 class="card-h"><span class="badge badge-violet">杀手锏 3</span> 世代 ABI 冻结，应用永不失效</h3>
+          <p class="p-sm">
+            针对 Flutter Release 产物 <code>libapp.so</code> 与引擎 Snapshot Hash 强绑定问题，实行<strong>世代冻结（<code>v1</code>）</strong>；未来升级引擎时以 <code>v2</code> 并存发布，存量应用一次编译永久可用。
+          </p>
+        </div>
+        <div class="card">
+          <h3 class="card-h"><span class="badge badge-violet">杀手锏 4</span> 智能水位回收，512MB 也稳跑</h3>
+          <p class="p-sm">
+            切后台立即暂停帧循环，并按系统剩余内存水位（<code>MemAvailable</code>）及时销毁闲置 Sidecar 进程归还 50–100 MB 内存，同时配合宿主 Guard Page 在低配机上做清晰引导。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>OpenFalcon 产品与开发者介绍手册 · MIT 开源项目</span>
+      <span class="page-num">06 / 08</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGE 7: TOOLING & DECOUPLED SYSUI VISION ==================== -->
+  <section class="page page-light">
+    <header class="page-header">
+      <div>
+        <span class="section-tag tag-amber">06 · 现代化工具链 &amp; SysUI 开放蓝图</span>
+        <h1 class="page-h1">全链路效率工具，与即将开放的第三方桌面生态</h1>
+      </div>
+      <div class="header-meta">
+        <div>Developer DX &amp; Pluggable SysUI</div>
+        <div>Customize Your Dictionary Pen</div>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="grid-3">
+        <div class="card card-tint-blue">
+          <h3 class="card-h"><span class="badge badge-blue">@openfalcon/ui</span> 条形屏组件</h3>
+          <p class="p-sm">纯黑 <code>#000000</code> 规范、<code>MdScaffold</code> / <code>MdNavRail</code> / <code>MdCard</code> 等组件与 Google HCT 动态配色，按需提取图标不臃肿。</p>
+        </div>
+        <div class="card card-tint-blue">
+          <h3 class="card-h"><span class="badge badge-blue">falcon CLI</span> PC 多机型模拟器</h3>
+          <p class="p-sm">一行命令在桌面端切换 <code>r3</code> / <code>x3s</code> / <code>p5</code> / <code>x7pro</code> 视口实时预览与热重载，告别反复插拔线刷测试。</p>
+        </div>
+        <div class="card card-tint-blue">
+          <h3 class="card-h"><span class="badge badge-blue">of-ctl &amp; 诊断</span> 透视级真机联调</h3>
+          <p class="p-sm"><code>miniapp_cli</code> 支持实时 DOM/Vue 检视与 JSAPI 录制回放；<code>of-ctl</code> 凭 <strong>6 位配对码</strong> 远程推包调试并截图验收。</p>
+        </div>
+      </div>
+
+      <div class="lead-box amber">
+        <h2 class="lead-title">下一站开放计划：把「桌面」和「SysUI」彻底解耦交给第三方开发者！</h2>
+        <p class="lead-text">
+          当前 OpenFalcon 已经将默认桌面（<code>openpen-home</code>）和顶部控制/通知/任务中心（<code>openfalcon-sysui</code>）从 C++ 渲染内核中独立出来，作为可替换的应用包运行。下一步，我们将正式标准化并开放 <strong>SysUI 插件协议</strong>——让任何前端或 Flutter 开发者都能为词典笔编写自己的桌面启动器与系统级面板，把「千人千面的自定义体验」真正还给用户。
+        </p>
+      </div>
+
+      <div class="svg-panel">
+        <div class="panel-caption">
+          <span>SysUI 解耦架构蓝图：像手机换 Launcher 一样自由定制词典笔系统界面</span>
+          <span class="panel-subcap">Pluggable Launcher &amp; System UI Slots</span>
+        </div>
+        <svg viewBox="0 0 680 130" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <!-- Bottom Kernel Layer -->
+          <rect x="8" y="88" width="664" height="34" rx="7" fill="#0F172A"/>
+          <text x="340" y="109" text-anchor="middle" fill="#F8FAFC" font-size="10" font-weight="800">
+            OpenFalcon 核心底座与安全层（合成器 · Sidecar 托管 · 输入法 · 看门狗故障自动回退默认桌面）
+          </text>
+
+          <!-- Middle API Bus -->
+          <rect x="8" y="60" width="664" height="22" rx="5" fill="#FEF3C7" stroke="#D97706" stroke-width="1.3"/>
+          <text x="340" y="74.5" text-anchor="middle" fill="#92400E" font-size="8.8" font-weight="800">
+            标准化 SysUI 开放协议：应用列表枚举 · Wi-Fi/蓝牙/电量/亮度状态 · 后台媒体控制 · 最近任务栈管理
+          </text>
+
+          <!-- Top 4 Pluggable Slots -->
+          <rect x="8" y="8" width="158" height="45" rx="7" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.5"/>
+          <text x="87" y="25" text-anchor="middle" fill="#0369A1" font-size="9.5" font-weight="800">Launcher 桌面插槽</text>
+          <text x="87" y="40" text-anchor="middle" fill="#475569" font-size="8">极简专注 / 磁贴 / 像素风桌面</text>
+
+          <rect x="176" y="8" width="160" height="45" rx="7" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5"/>
+          <text x="256" y="25" text-anchor="middle" fill="#5B21B6" font-size="9.5" font-weight="800">顶部下拉控制中心插槽</text>
+          <text x="256" y="40" text-anchor="middle" fill="#475569" font-size="8">自定义快捷开关、音乐卡片、仪表盘</text>
+
+          <rect x="346" y="8" width="158" height="45" rx="7" fill="#FFFFFF" stroke="#059669" stroke-width="1.5"/>
+          <text x="425" y="25" text-anchor="middle" fill="#047857" font-size="9.5" font-weight="800">状态胶囊 &amp; 通知中心</text>
+          <text x="425" y="40" text-anchor="middle" fill="#475569" font-size="8">单词倒计时、听力进度、灵动胶囊</text>
+
+          <rect x="514" y="8" width="158" height="45" rx="7" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+          <text x="593" y="25" text-anchor="middle" fill="#B45309" font-size="9.5" font-weight="800">多任务 &amp; 电源菜单插槽</text>
+          <text x="593" y="40" text-anchor="middle" fill="#475569" font-size="8">卡片切换器、护眼锁屏与快捷动作</text>
+        </svg>
+      </div>
+
+      <div class="grid-2" style="align-items: center;">
+        <div class="shot-frame">
+          <div class="shot-box">
+            <img src="file:///home/xiaoheng/Documents/youdao/OpenPenOS/docs/openfalcon-manual/assets/p5_sysui_toppanel.png" alt="Youdao P5 上独立运行的 openfalcon-sysui 下滑控制面板" />
+          </div>
+          <div class="shot-note">
+            <span>openfalcon-sysui 下滑控制面板</span>
+            <span>Youdao P5 · 960×266</span>
+          </div>
+        </div>
+        <div class="card card-tint-amber">
+          <h3 class="card-h"><span class="badge badge-amber">双向红利</span> 创作者与用户的共赢</h3>
+          <ul class="ul-clean">
+            <li><strong>对开发者：</strong>不再局限于写单一功能小工具，而是能凭借 UI/UX 创意打造整套桌面体验，通过 Hub 一键分发给全系玩家。</li>
+            <li><strong>对用户：</strong>在 Hub 里像换表盘一样一键切换第三方桌面与控制中心；即使某套第三方桌面崩溃，底座看门狗也会自动安全回退默认桌面，个性化零风险。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>OpenFalcon 产品与开发者介绍手册 · MIT 开源项目</span>
+      <span class="page-num">07 / 08</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGE 8: BACK COVER & QUICK START ==================== -->
+  <section class="page page-dark">
+    <div class="cover-top" style="margin-bottom: 6mm;">
+      <div class="brand-lockup">
+        <svg width="38" height="38" viewBox="0 0 64 64" aria-label="OpenFalcon Logo">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#080D16" stroke="#26538D" stroke-width="2.5"/>
+          <polygon points="16,28 38,14 47,14 23,30 16,30" fill="#1E88E5"/>
+          <rect x="16" y="33" width="9" height="17" rx="1.5" fill="#1E88E5"/>
+          <polygon points="25,38 39,27 47,27 25,44" fill="#38BDF8"/>
+        </svg>
+        <div>
+          <div style="font-size: 12pt; font-weight: 900; color: #FFFFFF;">快速上手与开源社区矩阵</div>
+          <div style="font-size: 7.8pt; color: #94A3B8;">Get Started · POSC-PMC Open Source Ecosystem</div>
+        </div>
+      </div>
+      <div class="eyebrow-pill">07 · QUICK START &amp; REPOSITORIES</div>
+    </div>
+
+    <div style="position: relative; z-index: 2; display: flex; flex-direction: column; gap: 5mm; flex: 1;">
+      <div style="background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 3.8mm; padding: 4.5mm 5mm;">
+        <div style="display: flex; align-items: center; gap: 2.5mm; margin-bottom: 3mm;">
+          <span class="badge badge-emerald" style="font-size: 8.2pt; padding: 0.7mm 2.4mm;">我是用户</span>
+          <h2 style="margin: 0; font-size: 13pt; font-weight: 900; color: #FFFFFF;">三步开启原厂寄宿「双擎体验」</h2>
+        </div>
+        <div class="grid-3">
+          <div style="background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 2.6mm; padding: 3mm 3.4mm;">
+            <div style="font-size: 9.5pt; font-weight: 800; color: #38BDF8; margin-bottom: 1.2mm;">Step 1 · 安装引导包</div>
+            <p style="margin: 0; font-size: 8.4pt; line-height: 1.5; color: #CBD5E1;">像安装普通小程序一样将 <code>OpenFalcon Hub</code>（<code>8080261207849201.amr</code>）装入原厂固件。</p>
+          </div>
+          <div style="background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 2.6mm; padding: 3mm 3.4mm;">
+            <div style="font-size: 9.5pt; font-weight: 800; color: #38BDF8; margin-bottom: 1.2mm;">Step 2 · 一键热切换</div>
+            <p style="margin: 0; font-size: 8.4pt; line-height: 1.5; color: #CBD5E1;">在原厂桌面点击图标，自动匹配设备拉取 Ed25519 签名运行时并秒切进入纯黑桌面。</p>
+          </div>
+          <div style="background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 2.6mm; padding: 3mm 3.4mm;">
+            <div style="font-size: 9.5pt; font-weight: 800; color: #34D399; margin-bottom: 1.2mm;">Step 3 · 按需装扩展</div>
+            <p style="margin: 0; font-size: 8.4pt; line-height: 1.5; color: #CBD5E1;">按需启用 <code>compat32</code> 与 <code>Flutter</code> 扩展；随时可用「连按 5 下电源键」秒回原厂。</p>
+          </div>
+        </div>
+      </div>
+
+      <div style="background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(167, 139, 250, 0.35); border-radius: 3.8mm; padding: 4.5mm 5mm;">
+        <div style="display: flex; align-items: center; gap: 2.5mm; margin-bottom: 2.8mm;">
+          <span class="badge badge-violet" style="font-size: 8.2pt; padding: 0.7mm 2.4mm;">我是开发者</span>
+          <h2 style="margin: 0; font-size: 13pt; font-weight: 900; color: #FFFFFF;">在 PC 桌面 1 分钟跑通多机型模拟器</h2>
+        </div>
+        <div class="code-box"><span class="code-comment"># 1. 创建或运行 TypeScript + Vue SFC 条形屏应用（支持 r3 / x3s / p5 / x7pro 视口切换）</span>
+<span class="code-cmd">npx falcon dev --cwd templates/starter-strip-app --profile x3s</span>
+
+<span class="code-comment"># 2. 或者使用 Sidecar 工具链开发完整 Flutter (Dart AOT) 原生级应用</span>
+<span class="code-cmd">npx falcon flutter dev --profile x7pro</span>
+
+<span class="code-comment"># 3. 打包为附带 1.5KB 原厂防闪退兜底桩的通用 .amr 安装包</span>
+<span class="code-cmd">npx falcon build</span></div>
+      </div>
+
+      <div style="background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 3.8mm; padding: 4.5mm 5mm;">
+        <h2 style="margin: 0 0 3mm 0; font-size: 12pt; font-weight: 900; color: #FFFFFF;">POSC-PMC 开源仓库矩阵（MIT License）</h2>
+        <div class="grid-2" style="gap: 3.2mm;">
+          <div style="background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 2.4mm; padding: 2.8mm 3.4mm;">
+            <div class="mono" style="font-size: 8.6pt; font-weight: 700; color: #38BDF8; margin-bottom: 1mm;">github.com/POSC-PMC/OpenFalcon</div>
+            <p style="margin: 0; font-size: 8.2pt; line-height: 1.45; color: #CBD5E1;">Clean-Room C++ 运行时内核、Wayland/KMS 双显示后端、加固 QuickJS 与 Sidecar 宿主控制器。</p>
+          </div>
+          <div style="background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 2.4mm; padding: 2.8mm 3.4mm;">
+            <div class="mono" style="font-size: 8.6pt; font-weight: 700; color: #38BDF8; margin-bottom: 1mm;">github.com/POSC-PMC/OpenFalcon-SDK</div>
+            <p style="margin: 0; font-size: 8.2pt; line-height: 1.45; color: #CBD5E1;">TypeScript SDK、纯黑 MD3 组件库 <code>@openfalcon/ui</code>、<code>240spx</code> Vite 编译器、Flutter 插件与模拟器 CLI。</p>
+          </div>
+          <div style="background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 2.4mm; padding: 2.8mm 3.4mm;">
+            <div class="mono" style="font-size: 8.6pt; font-weight: 700; color: #34D399; margin-bottom: 1mm;">github.com/POSC-PMC/openfalcon-hub</div>
+            <p style="margin: 0; font-size: 8.2pt; line-height: 1.45; color: #CBD5E1;">原厂寄宿热切换引导器、10 秒看门狗守护进程 <code>of-agent</code>、Ed25519 签名 OTA 与 <code>of-ctl</code> 远程联调。</p>
+          </div>
+          <div style="background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 2.4mm; padding: 2.8mm 3.4mm;">
+            <div class="mono" style="font-size: 8.6pt; font-weight: 700; color: #A78BFA; margin-bottom: 1mm;">github.com/POSC-PMC/OpenPenOS</div>
+            <p style="margin: 0; font-size: 8.2pt; line-height: 1.45; color: #CBD5E1;">开源 Linux 6.1 双启动固件、<code>boot_b</code> 无损引导器与独立端侧 OCR / 语音 AI 服务 <code>openpen-aid</code>。</p>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top: auto; text-align: center; padding: 3mm 4mm; border-radius: 3mm; background: rgba(29, 143, 225, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);">
+        <div style="font-size: 10.5pt; font-weight: 800; color: #FFFFFF; margin-bottom: 0.8mm;">欢迎用户尝鲜 · 欢迎应用开发者与桌面创作者共建</div>
+        <div style="font-size: 8.5pt; color: #94A3B8;">免刷机安全共生，让每一支词典笔释放原本属于它的全部创造力</div>
+      </div>
+    </div>
+
+    <div class="dark-footer">
+      <span>OpenFalcon · POSC-PMC Open Source Community</span>
+      <span>MIT License · Built with Clean-Room Engineering</span>
+      <span>08 / 08</span>
+    </div>
+  </section>
+
+</body>
+</html>

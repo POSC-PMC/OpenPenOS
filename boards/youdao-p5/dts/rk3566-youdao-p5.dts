@@ -45,7 +45,7 @@
 		regulator-max-microvolt = <1000000>;
 	};
 
-	/* Side function/volume button on SARADC0 */
+	/* Side function button on SARADC0 (short press: Back, 2.5s hold: switch desktop) */
 	adc_keys: adc-keys {
 		compatible = "adc-keys";
 		io-channels = <&saradc 0>;
@@ -53,9 +53,9 @@
 		keyup-threshold-microvolt = <1800000>;
 		poll-interval = <100>;
 
-		vol-up-key {
-			label = "volume up";
-			linux,code = <KEY_VOLUMEUP>;
+		back-key {
+			label = "back";
+			linux,code = <KEY_BACK>;
 			press-threshold-microvolt = <17000>;
 		};
 	};
@@ -222,6 +222,38 @@
 };
 
 &cpu0_opp_table {
+	/delete-property/ rockchip,supported-hw;
+	rockchip,max-volt = <1350000>;
+	rockchip,high-temp-max-volt = <1350000>;
+
+	opp-408000000 {
+		/delete-property/ opp-supported-hw;
+		opp-microvolt = <950000 950000 1350000>;
+	};
+	opp-600000000 {
+		/delete-property/ opp-supported-hw;
+		opp-microvolt = <950000 950000 1350000>;
+	};
+	opp-816000000 {
+		/delete-property/ opp-supported-hw;
+		opp-microvolt = <950000 950000 1350000>;
+	};
+	opp-1104000000 {
+		/delete-property/ opp-supported-hw;
+		/delete-property/ opp-microvolt-L0;
+		/delete-property/ opp-microvolt-L1;
+		/delete-property/ opp-microvolt-L2;
+		/delete-property/ opp-microvolt-L3;
+		opp-microvolt = <950000 950000 1350000>;
+	};
+	opp-1416000000 {
+		/delete-property/ opp-supported-hw;
+		/delete-property/ opp-microvolt-L0;
+		/delete-property/ opp-microvolt-L1;
+		/delete-property/ opp-microvolt-L2;
+		/delete-property/ opp-microvolt-L3;
+		opp-microvolt = <1025000 1025000 1350000>;
+	};
 	/delete-node/ opp-1608000000;
 	/delete-node/ opp-1800000000;
 };

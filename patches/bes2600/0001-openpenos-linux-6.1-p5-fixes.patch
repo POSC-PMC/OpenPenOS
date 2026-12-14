@@ -1,0 +1,400 @@
+diff --git a/bes2600/Makefile b/bes2600/Makefile
+index d7cc8d5..415bb46 100644
+--- a/bes2600/Makefile
++++ b/bes2600/Makefile
+@@ -28,7 +28,7 @@ CONFIG_BES2600_WIFI_BOOT_ON             ?= y
+ CONFIG_BES2600_BT_BOOT_ON               ?= n
+ 
+ BES2600_GPIO_WAKEUP_AP                  ?= n
+-BES2600_WRITE_DPD_TO_FILE               ?= n
++BES2600_WRITE_DPD_TO_FILE               ?= y
+ BES2600_TX_MORE_RETRY                   ?= n
+ 
+ # bes evb
+@@ -51,7 +51,7 @@ BES2600_FASTPS_IDLE_TIME		?= 8
+ GET_MAC_ADDR_METHOD                     ?= 4
+ 
+ ifeq ($(CONFIG_BES2600_DEBUGFS),y)
+-BES2600_DUMP_FW_DPD_LOG                 ?= n
++BES2600_DUMP_FW_DPD_LOG                 ?= y
+ endif
+ 
+ ifeq ($(CONFIG_BES2600_TESTMODE),y)
+@@ -65,7 +65,7 @@ BES2600_DRV_VERSION := bes2600_0.3.5_2024.0116
+ 
+ ifeq ($(CONFIG_BES2600_CALIB_FROM_LINUX),y)
+ FACTORY_CRC_CHECK                    ?= n
+-STANDARD_FACTORY_EFUSE_FLAG          ?= y
++STANDARD_FACTORY_EFUSE_FLAG          ?= n
+ FACTORY_PATH                 ?= /lib/firmware/bes2600_factory.txt
+ endif
+ 
+@@ -82,7 +82,7 @@ define value_flag
+ $(strip $(if $($(1)),-D$(1)=$($(1))))
+ endef
+ 
+-ccflags-y += -Werror
++ccflags-y += -Wno-error
+ 
+ SDIO_HOST_ADMA_SUPPORT                  ?= y
+ ccflags-y += -DCONFIG_BES2600_WLAN_BES
+@@ -94,9 +94,9 @@ ccflags-y += -DBES_SDIO_OPTIMIZED_LEN
+ ccflags-y += -DBES2600_HOST_TIMESTAMP_DEBUG
+ 
+ ifeq ($(BES2600_WRITE_DPD_TO_FILE),y)
+-BES2600_DPD_PATH ?= /data/cfg/bes2600_dpd.bin
++BES2600_DPD_PATH ?= /userdata/cfg/bes2600_dpd.bin
+ BES2600_DEFAULT_DPD_PATH ?= /lib/firmware/bes2600_dpd.bin
+-BES2600_DPD_GOLDEN_PATH ?= /data/cfg/bes2600_dpd_golden.bin
++BES2600_DPD_GOLDEN_PATH ?= /userdata/cfg/bes2600_dpd_golden.bin
+ endif
+ 
+ ifeq ($(BES2600_DUMP_FW_DPD_LOG),y)
+diff --git a/bes2600/bes2600_sdio.c b/bes2600/bes2600_sdio.c
+index dd1fdd0..8604216 100644
+--- a/bes2600/bes2600_sdio.c
++++ b/bes2600/bes2600_sdio.c
+@@ -534,14 +534,17 @@ static int bes2600_sdio_irq_unsubscribe(struct sbus_priv *self)
+ static void bes2600_sdio_off(const struct bes2600_platform_data_sdio *pdata)
+ {
+ 	bes_devel("%s\n", __func__);
+-	gpiod_direction_output(pdata->powerup, GPIOD_OUT_LOW);
+-	gpiod_direction_output(pdata->reset, GPIOD_OUT_LOW);
++	if (pdata && pdata->powerup)
++		gpiod_direction_output(pdata->powerup, 0);
++	if (pdata && pdata->reset)
++		gpiod_direction_output(pdata->reset, 0);
+ }
+ 
+ static void bes2600_sdio_on(const struct bes2600_platform_data_sdio *pdata)
+ {
+ 	bes_devel("%s\n", __func__);
+-	gpiod_direction_output(pdata->powerup, GPIOD_OUT_HIGH);
++	if (pdata && pdata->powerup)
++		gpiod_direction_output(pdata->powerup, 1);
+ }
+ 
+ static size_t bes2600_sdio_align_size(struct sbus_priv *self, size_t size)
+@@ -1317,9 +1320,11 @@ static int bes2600_sdio_reset(struct sbus_priv *self)
+ 
+ 	bes_devel("%s\n", __func__);
+ 
+-	gpiod_direction_output(pdata->reset, GPIOD_OUT_HIGH);
+-	mdelay(50);
+-	gpiod_direction_output(pdata->reset, GPIOD_OUT_LOW);
++	if (pdata && pdata->reset) {
++		gpiod_direction_output(pdata->reset, 1);
++		mdelay(50);
++		gpiod_direction_output(pdata->reset, 0);
++	}
+ 
+ 	return 0;
+ }
+@@ -1377,7 +1382,8 @@ static void bes2600_gpio_wakeup_mcu(struct sbus_priv *self, int flag)
+ 	/* do wakeup mcu operation */
+ 	if(gpio_wakeup) {
+ 		bes_devel("pull high gpio by flag:%d\n", flag);
+-		gpiod_direction_output(pdata->wakeup, GPIOD_OUT_HIGH);
++		if (pdata && pdata->wakeup)
++			gpiod_direction_output(pdata->wakeup, 1);
+ 		msleep(10);
+ 	}
+ 
+@@ -1412,7 +1418,8 @@ static void bes2600_gpio_allow_mcu_sleep(struct sbus_priv *self, int flag)
+ 	/* do wakeup mcu operation */
+ 	if(gpio_sleep) {
+ 		bes_devel("pull low gpio by flag:%d\n", flag);
+-		gpiod_direction_output(pdata->wakeup, GPIOD_OUT_LOW);
++		if (pdata && pdata->wakeup)
++			gpiod_direction_output(pdata->wakeup, 0);
+ 	}
+ 
+ 	mutex_unlock(&self->io_mutex);
+@@ -1471,10 +1478,17 @@ static int bes2600_sdio_active(struct sbus_priv *self, int sub_system)
+ 		ret = bes2600_sdio_readb_safe(self->func, BES_SLAVE_STATUS_REG_ID);
+ 		sdio_release_host(self->func);
+ 		bes_devel("active wait mcu ready cnt:%d, reg:%d\n", cnt++, ret);
+-		if(ret < 0) {
++		if (ret < 0) {
+ 			goto err;
+ 		}
+-	} while((ret & BES_SLAVE_STATUS_MCU_READY) == 0);
++		if ((ret & BES_SLAVE_STATUS_MCU_READY) == 0) {
++			if (cnt >= 400) {
++				bes_err("wait mcu ready timeout, subsys:%d reg:0x%x\n", sub_system, ret);
++				goto err;
++			}
++			msleep(5);
++		}
++	} while ((ret & BES_SLAVE_STATUS_MCU_READY) == 0);
+ 
+ 	do {
+ 		/* claim sdio host */
+@@ -1639,10 +1653,17 @@ static int bes2600_sdio_deactive(struct sbus_priv *self, int sub_system)
+ 			sdio_release_host(self->func);
+ 			bes_devel("deactive wait mcu ready cnt:%d, reg:%d\n", cnt++, ret);
+ 
+-			if(ret < 0) {
++			if (ret < 0) {
+ 				goto err;
+ 			}
+-		} while((ret & BES_SLAVE_STATUS_MCU_READY) == 0);
++			if ((ret & BES_SLAVE_STATUS_MCU_READY) == 0) {
++				if (cnt >= 400) {
++					bes_err("deactive wait mcu ready timeout, subsys:%d reg:0x%x\n", sub_system, ret);
++					goto err;
++				}
++				msleep(5);
++			}
++		} while ((ret & BES_SLAVE_STATUS_MCU_READY) == 0);
+ 
+ 		do {
+ 			/* claim sdio host */
+@@ -1728,7 +1749,8 @@ static void bes2600_sdio_power_down(struct sbus_priv *self)
+ 	sdio_release_host(self->func);
+ #else
+ 	struct bes2600_platform_data_sdio *pdata = bes2600_get_platform_data();
+-	gpiod_direction_output(pdata->powerup, GPIOD_OUT_LOW);
++	if (pdata && pdata->powerup)
++		gpiod_direction_output(pdata->powerup, 0);
+ #endif
+ 
+ 	msleep(10);
+@@ -1878,7 +1900,6 @@ static int bes2600_sdio_probe(struct sdio_func *func,
+ 
+ out:
+ 	bes2600_chrdev_set_sbus_priv_data(self, false);
+-	bes2600_switch_bt(true);
+ 	bes2600_gpio_allow_mcu_sleep(self, GPIO_WAKE_FLAG_SDIO_PROBE);
+ 	return 0;
+ 
+@@ -1910,7 +1931,8 @@ int bes2600_register_net_dev(struct sbus_priv *bus_priv)
+ 
+ int bes2600_unregister_net_dev(struct sbus_priv *bus_priv)
+ {
+-	BUG_ON(!bus_priv);
++	if (!bus_priv)
++		return 0;
+ 	if (bus_priv->core && !bus_priv->unregister_in_process) {
+ 		bus_priv->unregister_in_process = true;
+ 		bes2600_core_release(bus_priv->core);
+@@ -1946,7 +1968,8 @@ int bes2600_unregister_net_dev(struct sbus_priv *bus_priv)
+ 
+ bool bes2600_is_net_dev_created(struct sbus_priv *bus_priv)
+ {
+-	BUG_ON(!bus_priv);
++	if (!bus_priv)
++		return false;
+ 	return (bus_priv->core != NULL);
+ }
+ 
+diff --git a/bes2600/bes_chardev.c b/bes2600/bes_chardev.c
+index 9038e48..1472121 100644
+--- a/bes2600/bes_chardev.c
++++ b/bes2600/bes_chardev.c
+@@ -1032,7 +1032,8 @@ int bes2600_chrdev_do_system_close(const struct sbus_ops *sbus_ops, struct sbus_
+ 
+ 	/* wait disconnect event */
+ 	status = wait_event_timeout(bes2600_cdev.probe_done_wq, (bes2600_cdev.sbus_priv == NULL), HZ * 3);
+-	WARN_ON(status <= 0);
++	if (status <= 0)
++		bes_warn("wait sbus disconnect timeout\n");
+ 
+ 	return ret;
+ }
+@@ -1272,7 +1273,11 @@ int bes2600_chrdev_init(struct sbus_ops *ops)
+ 	}
+ 
+ 	/* create class for creating device node */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+ 	bes2600_cdev.class = class_create("bes2600_chrdev");
++#else
++	bes2600_cdev.class = class_create(THIS_MODULE, "bes2600_chrdev");
++#endif
+ 	if (IS_ERR(bes2600_cdev.class)){
+ 		bes_err("bes2600 char device add fail\n");
+ 		ret = -EFAULT;
+diff --git a/bes2600/bes_chardev.h b/bes2600/bes_chardev.h
+index 15602ba..141fc50 100644
+--- a/bes2600/bes_chardev.h
++++ b/bes2600/bes_chardev.h
+@@ -17,9 +17,9 @@
+ #define BES2600_FW_TYPE_MAX_NUM     3
+ 
+ #define DPD_VERSION_OFFSET      0x3AF4
+-#define DPD_BIN_SIZE            0x3B14
++#define DPD_BIN_SIZE            0x3AF8
+ #define DPD_BIN_FILE_SIZE       0x4000
+-#define DPD_CUR_VERSION         7
++#define DPD_CUR_VERSION         1
+ 
+ enum pend_read_op {
+ 	BES_CDEV_READ_WAKEUP_STATE = 0,
+diff --git a/bes2600/bes_pwr.c b/bes2600/bes_pwr.c
+index e7a1045..7db986c 100644
+--- a/bes2600/bes_pwr.c
++++ b/bes2600/bes_pwr.c
+@@ -469,6 +469,10 @@ static void bes2600_pwr_device_enter_lp_mode(struct bes2600_common *hw_priv)
+ 
+ static int bes2600_pwr_enter_lp_mode(struct bes2600_common *hw_priv)
+ {
++#ifndef BES2600_GPIO_WAKEUP_AP
++	(void)hw_priv;
++	return 0;
++#else
+ 	int i = 0;
+ 	struct bes2600_vif *priv;
+ 	int ret = 0;
+@@ -546,6 +550,7 @@ static int bes2600_pwr_enter_lp_mode(struct bes2600_common *hw_priv)
+ 	bes2600_pwr_device_enter_lp_mode(hw_priv);
+ 
+ 	return ret;
++#endif
+ }
+ 
+ static void bes2600_pwr_device_exit_lp_mode(struct bes2600_common *hw_priv)
+@@ -574,6 +579,10 @@ static void bes2600_pwr_device_exit_lp_mode(struct bes2600_common *hw_priv)
+ 
+ static int bes2600_pwr_exit_lp_mode(struct bes2600_common *hw_priv)
+ {
++#ifndef BES2600_GPIO_WAKEUP_AP
++	(void)hw_priv;
++	return 0;
++#else
+ 	int i = 0, ret = 0;
+ 	struct bes2600_vif *priv;
+ 	struct wsm_arp_ipv4_filter filter;
+@@ -638,6 +647,7 @@ static int bes2600_pwr_exit_lp_mode(struct bes2600_common *hw_priv)
+ 	bes2600_pwr_call_exit_lp_cb(hw_priv);
+ 
+ 	return ret;
++#endif
+ }
+ 
+ static void bes2600_pwr_unlock_device(struct bes2600_common *hw_priv)
+@@ -910,6 +920,10 @@ void bes2600_pwr_stop(struct bes2600_common *hw_priv)
+ 
+ 	/* allow mcu sleep */
+ 	bes2600_power_down_work(&hw_priv->bes_power.power_down_work.work);
++#ifndef BES2600_GPIO_WAKEUP_AP
++	if (hw_priv->sbus_ops->gpio_sleep)
++		hw_priv->sbus_ops->gpio_sleep(hw_priv->sbus_priv, GPIO_WAKE_FLAG_MCU);
++#endif
+ 	if (hw_priv->bes_power.power_state != POWER_DOWN_STATE_UNLOCKED)
+ 		bes_warn("power state is not unlocked when stop.\n");
+ 
+diff --git a/bes2600/epta_coex.c b/bes2600/epta_coex.c
+index dfdf8e7..09157bc 100644
+--- a/bes2600/epta_coex.c
++++ b/bes2600/epta_coex.c
+@@ -278,33 +278,13 @@ static int coex_epta_set_connect(struct bes2600_common *hw_priv, int wlan_durati
+ 
+ static void coex_set_wifi_state_to_fw(struct bes2600_common *hw_priv, uint8_t epta_conn_state)
+ {
+-	static uint8_t last_state;
+-
+-	switch (epta_conn_state) {
+-	case EPTA_STATE_WIFI_DISCONNECTED:
+-	case EPTA_STATE_WIFI_CONNECTED:
+-		if (last_state != epta_conn_state) {
+-			last_state = epta_conn_state;
+-			break;
+-		} else {
+-			return;
+-		}
+-	default:
+-		return;
+-	}
+-
+-	bes_devel("%s state%u\r", __func__, last_state);
+-
+-	switch (last_state) {
+-	case EPTA_STATE_WIFI_DISCONNECTED:
+-		wsm_wifi_status_cmd(hw_priv, (uint32_t)BWIFI_STATUS_IDLE);
+-		break;
+-	case EPTA_STATE_WIFI_CONNECTED:
+-		wsm_wifi_status_cmd(hw_priv, (uint32_t)BWIFI_STATUS_CONNECTED);
+-		break;
+-	default:
+-		break;
+-	}
++	/*
++	 * Stock P5 best2002_fw_sdio.bin (2022.1119) does not implement 0x0C27
++	 * BES2600_RF_CMD_WIFI_STATUS and silently drops it without sending an
++	 * MCU confirm, triggering bes2600_bh_mcu_active_monitor 3s later.
++	 */
++	(void)hw_priv;
++	(void)epta_conn_state;
+ }
+ 
+ /* TDD mode conn status change */
+diff --git a/bes2600/main.c b/bes2600/main.c
+index ea6ba0a..286048b 100644
+--- a/bes2600/main.c
++++ b/bes2600/main.c
+@@ -222,7 +222,9 @@ static const struct ieee80211_ops bes2600_ops = {
+ 	.remove_interface	= bes2600_remove_interface,
+ 	.change_interface	= bes2600_change_interface,
+ 	.tx			= bes2600_tx,
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 2, 0)
+ 	.wake_tx_queue		= ieee80211_handle_wake_tx_queue,
++#endif
+ 	.hw_scan		= bes2600_hw_scan,
+ 	.cancel_hw_scan         = bes2600_cancel_hw_scan,
+ #ifdef ROAM_OFFLOAD
+@@ -376,8 +378,10 @@ static struct ieee80211_hw *bes2600_init_common(size_t hw_priv_data_len)
+ 	hw_priv->hw->max_rate_tries = hw_priv->short_frame_max_tx_count;
+ 
+ 	ieee80211_hw_set(hw, SIGNAL_DBM);
++#ifdef BES2600_GPIO_WAKEUP_AP
+ 	ieee80211_hw_set(hw, SUPPORTS_PS);
+ 	ieee80211_hw_set(hw, SUPPORTS_DYNAMIC_PS);
++#endif
+ 	ieee80211_hw_set(hw, REPORTS_TX_ACK_STATUS);
+ 	ieee80211_hw_set(hw, NEED_DTIM_BEFORE_ASSOC);
+ 	ieee80211_hw_set(hw, TX_AMPDU_SETUP_IN_HW);
+diff --git a/bes2600/txrx.c b/bes2600/txrx.c
+index ff33f0b..9b186dc 100644
+--- a/bes2600/txrx.c
++++ b/bes2600/txrx.c
+@@ -1485,7 +1485,11 @@ void bes2600_skb_dtor(struct bes2600_common *hw_priv,
+ 			/* The interface may be already removed */
+ 			bes2600_tx_status(priv, skb);
+ 		}
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+ 		ieee80211_tx_status_skb(hw_priv->hw, skb);
++#else
++		ieee80211_tx_status(hw_priv->hw, skb);
++#endif
+ 	}
+ 
+ }
+diff --git a/bes2600/txrx_opt.c b/bes2600/txrx_opt.c
+index 2a26f73..6ec9735 100644
+--- a/bes2600/txrx_opt.c
++++ b/bes2600/txrx_opt.c
+@@ -261,19 +261,11 @@ static int bes2600_update_pwr_table(struct bes2600_common *hw_priv,
+ 			      struct bes2600_vif *priv,
+ 			      u8 pwr_tbl_idx)
+ {
+-	int ret = 0;
+-	static u8 cur_pwr_tbl_idx = 0xff;
+-
+-	if (cur_pwr_tbl_idx != pwr_tbl_idx) {
+-		cur_pwr_tbl_idx = pwr_tbl_idx;
+-		ret = WARN_ON(wsm_write_mib(hw_priv,
+-					    WSM_MIB_ID_EXT_PWR_TBL_UPDATE,
+-					    (u8 *)&cur_pwr_tbl_idx,
+-					    sizeof(cur_pwr_tbl_idx),
+-					    priv->if_id));
+-		bes_devel( "%s pwr_tbl_idx=%d\n\r", __func__, pwr_tbl_idx);
+-	}
+-	return ret;
++	/* 0x1045 WSM_MIB_ID_EXT_PWR_TBL_UPDATE is unimplemented in P5 stock FW (triggers wsm_generic_confirm WARN) */
++	(void)hw_priv;
++	(void)priv;
++	(void)pwr_tbl_idx;
++	return 0;
+ }
+ 
+ static int bes2600_get_tx_av_max_delta_time(void)
