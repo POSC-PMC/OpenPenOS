@@ -86,6 +86,19 @@ if [ ! -f "${BES2600_DIR}/bes2600/Makefile" ]; then
 fi
 echo "[bootstrap] BES2600 commit: $(git -C "${BES2600_DIR}" log -1 --oneline)"
 
+BES_PATCH_DIR="${ROOT_DIR}/patches/bes2600"
+if compgen -G "${BES_PATCH_DIR}/*.patch" > /dev/null; then
+    echo "[bootstrap] Checking BES2600 patches..."
+    for p in "${BES_PATCH_DIR}"/*.patch; do
+        if git -C "${BES2600_DIR}" apply --check "$p" 2>/dev/null; then
+            echo "  Applying $(basename "$p")..."
+            git -C "${BES2600_DIR}" apply "$p"
+        else
+            echo "  Skipping $(basename "$p") (already applied)."
+        fi
+    done
+fi
+
 if [ -f "${ROOT_DIR}/.gitmodules" ]; then
     echo "[bootstrap] Initializing git submodules..."
     git -C "${ROOT_DIR}" submodule update --init --recursive

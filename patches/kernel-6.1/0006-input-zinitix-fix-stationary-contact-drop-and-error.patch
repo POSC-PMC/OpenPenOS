@@ -1,0 +1,142 @@
+diff --git a/drivers/input/touchscreen/zinitix.c b/drivers/input/touchscreen/zinitix.c
+index 52f9e9eaa..e61f37efa 100644
+--- a/drivers/input/touchscreen/zinitix.c
++++ b/drivers/input/touchscreen/zinitix.c
+@@ -319,24 +319,58 @@ static int zinitix_send_power_on_sequence(struct bt541_ts_data *bt541)
+ 	return 0;
+ }
+ 
++static int zinitix_power_on_noirq(struct bt541_ts_data *bt541)
++{
++	int error;
++
++	error = regulator_bulk_enable(ARRAY_SIZE(bt541->supplies),
++				      bt541->supplies);
++	if (error) {
++		dev_err(&bt541->client->dev,
++			"Failed to enable regulators: %d\n", error);
++		return error;
++	}
++
++	msleep(CHIP_ON_DELAY);
++
++	error = zinitix_send_power_on_sequence(bt541);
++	if (error) {
++		dev_err(&bt541->client->dev,
++			"Error while sending power-on sequence: %d\n", error);
++		return error;
++	}
++
++	error = zinitix_init_touch(bt541);
++	if (error) {
++		dev_err(&bt541->client->dev,
++			"Error while configuring touch IC\n");
++		return error;
++	}
++
++	return 0;
++}
++
+ static void zinitix_report_finger(struct bt541_ts_data *bt541, int slot,
+ 				  const struct point_coord *p)
+ {
+ 	u16 x, y;
+-
+-	if (unlikely(!(p->sub_status &
+-		       (SUB_BIT_UP | SUB_BIT_DOWN | SUB_BIT_MOVE)))) {
+-		dev_dbg(&bt541->client->dev, "unknown finger event %#02x\n",
+-			p->sub_status);
+-		return;
+-	}
++	bool active;
+ 
+ 	x = le16_to_cpu(p->x);
+ 	y = le16_to_cpu(p->y);
++	active = (p->sub_status & SUB_BIT_EXIST) &&
++		 !(p->sub_status & SUB_BIT_UP);
++
++	if (active && (x > bt541->prop.max_x || y > bt541->prop.max_y)) {
++		dev_dbg(&bt541->client->dev,
++			"ignoring out-of-range touch on slot %d (%u, %u)\n",
++			slot, x, y);
++		return;
++	}
+ 
+ 	input_mt_slot(bt541->input_dev, slot);
+ 	if (input_mt_report_slot_state(bt541->input_dev, MT_TOOL_FINGER,
+-				       !(p->sub_status & SUB_BIT_UP))) {
++				       active)) {
+ 		touchscreen_report_pos(bt541->input_dev,
+ 				       &bt541->prop, x, y, true);
+ 		input_report_abs(bt541->input_dev,
+@@ -356,6 +390,7 @@ static irqreturn_t zinitix_ts_irq_handler(int irq, void *bt541_handler)
+ 	struct i2c_client *client = bt541->client;
+ 	struct touch_event touch_event;
+ 	unsigned long finger_mask;
++	u16 status;
+ 	int error;
+ 	int i;
+ 
+@@ -368,12 +403,28 @@ static irqreturn_t zinitix_ts_irq_handler(int irq, void *bt541_handler)
+ 		goto out;
+ 	}
+ 
++	status = le16_to_cpu(touch_event.status);
++	if (unlikely(status & BIT_ERROR)) {
++		dev_warn(&client->dev,
++			 "touch controller error status %#06x, resetting\n",
++			 status);
++		zinitix_write_cmd(bt541->client, ZINITIX_CLEAR_INT_STATUS_CMD);
++		regulator_bulk_disable(ARRAY_SIZE(bt541->supplies),
++				       bt541->supplies);
++		msleep(CHIP_ON_DELAY);
++		zinitix_power_on_noirq(bt541);
++		return IRQ_HANDLED;
++	}
++
++	if (status == 0 && touch_event.finger_mask == 0)
++		goto out;
++
+ 	finger_mask = touch_event.finger_mask;
+ 	for_each_set_bit(i, &finger_mask, MAX_SUPPORTED_FINGER_NUM) {
+ 		const struct point_coord *p = &touch_event.point_coord[i];
+ 
+-		/* Only process contacts that are actually reported */
+-		if (p->sub_status & SUB_BIT_EXIST)
++		/* Process both active contacts and explicit release notifications */
++		if (p->sub_status & (SUB_BIT_EXIST | SUB_BIT_UP))
+ 			zinitix_report_finger(bt541, i, p);
+ 	}
+ 
+@@ -389,29 +440,9 @@ static int zinitix_start(struct bt541_ts_data *bt541)
+ {
+ 	int error;
+ 
+-	error = regulator_bulk_enable(ARRAY_SIZE(bt541->supplies),
+-				      bt541->supplies);
+-	if (error) {
+-		dev_err(&bt541->client->dev,
+-			"Failed to enable regulators: %d\n", error);
+-		return error;
+-	}
+-
+-	msleep(CHIP_ON_DELAY);
+-
+-	error = zinitix_send_power_on_sequence(bt541);
+-	if (error) {
+-		dev_err(&bt541->client->dev,
+-			"Error while sending power-on sequence: %d\n", error);
+-		return error;
+-	}
+-
+-	error = zinitix_init_touch(bt541);
+-	if (error) {
+-		dev_err(&bt541->client->dev,
+-			"Error while configuring touch IC\n");
++	error = zinitix_power_on_noirq(bt541);
++	if (error)
+ 		return error;
+-	}
+ 
+ 	enable_irq(bt541->client->irq);
+ 

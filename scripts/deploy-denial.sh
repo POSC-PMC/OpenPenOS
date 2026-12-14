@@ -294,30 +294,44 @@ fetch_chroot_debs() {
     "
 }
 
-if [ ! -d "${DEB_CACHE_DIR}" ] || ! ls "${DEB_CACHE_DIR}"/pulseaudio_*.deb >/dev/null 2>&1; then
-    echo "      Fetching Bookworm arm64 PulseAudio & UPower packages..."
-    fetch_chroot_debs "${DEB_CACHE_DIR}" "bookworm" pulseaudio pulseaudio-utils pulseaudio-module-bluetooth upower
+if [ ! -d "${DEB_CACHE_DIR}" ] || ! ls "${DEB_CACHE_DIR}"/pulseaudio_*.deb >/dev/null 2>&1 || ! ls "${DEB_CACHE_DIR}"/locales_*.deb >/dev/null 2>&1; then
+    echo "      Fetching Bookworm arm64 PulseAudio, UPower & locales packages..."
+    fetch_chroot_debs "${DEB_CACHE_DIR}" "bookworm" pulseaudio pulseaudio-utils pulseaudio-module-bluetooth upower locales
 fi
 
 if [ -d "${DEB_CACHE_DIR}" ] && ls "${DEB_CACHE_DIR}"/*.deb >/dev/null 2>&1; then
-    HAVE_DEPS="$("${ADB}" shell 'command -v pulseaudio >/dev/null 2>&1 && [ -x /usr/libexec/upowerd ] && echo YES || echo NO' </dev/null | tr -d '\r')"
+    HAVE_DEPS="$("${ADB}" shell 'command -v pulseaudio >/dev/null 2>&1 && [ -x /usr/libexec/upowerd ] && [ -x /usr/sbin/locale-gen ] && echo YES || echo NO' </dev/null | tr -d '\r')"
     if [ "${HAVE_DEPS}" != "YES" ]; then
-        echo "      Installing PulseAudio & UPower Bookworm arm64 packages..."
+        echo "      Installing PulseAudio, UPower & locales Bookworm arm64 packages..."
         "${ADB}" shell 'mkdir -p /tmp/openpenos-denial-debs' </dev/null
         "${ADB}" push "${DEB_CACHE_DIR}"/*.deb /tmp/openpenos-denial-debs/ >/dev/null
         "${ADB}" shell 'DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/openpenos-denial-debs/*.deb >/tmp/denial-dpkg.log 2>&1 && rm -rf /tmp/openpenos-denial-debs && echo "      [dpkg] OK" || { cat /tmp/denial-dpkg.log; exit 1; }' </dev/null
     fi
 fi
 
-if [ ! -d "${PANFROST_DEB_DIR}" ] || ! ls "${PANFROST_DEB_DIR}"/mesa-libgallium_*.deb >/dev/null 2>&1; then
-    echo "      Fetching bookworm-backports Mesa 25.x Panfrost arm64 runtime..."
-    fetch_chroot_debs "${PANFROST_DEB_DIR}" "bookworm-backports" libgl1-mesa-dri libegl-mesa0 libgbm1 libglx-mesa0
+"${ADB}" shell '
+if [ -x /usr/sbin/locale-gen ] && ! locale -a 2>/dev/null | grep -qi "^zh_CN\.utf8$"; then
+    cat > /etc/locale.gen << "EOF"
+en_US.UTF-8 UTF-8
+zh_CN.UTF-8 UTF-8
+EOF
+    cat > /etc/default/locale << "EOF"
+LANG=zh_CN.UTF-8
+LANGUAGE=zh_CN:zh
+EOF
+    /usr/sbin/locale-gen >/dev/null
+fi
+' </dev/null
+
+if [ ! -d "${PANFROST_DEB_DIR}" ] || ! ls "${PANFROST_DEB_DIR}"/mesa-libgallium_*.deb >/dev/null 2>&1 || ! ls "${PANFROST_DEB_DIR}"/mesa-vulkan-drivers_*.deb >/dev/null 2>&1 || ! ls "${PANFROST_DEB_DIR}"/libwayland-egl1_*.deb >/dev/null 2>&1; then
+    echo "      Fetching bookworm-backports Mesa 25.x Panfrost + PanVK + Wayland EGL arm64 runtime..."
+    fetch_chroot_debs "${PANFROST_DEB_DIR}" "bookworm-backports" libgl1-mesa-dri libegl-mesa0 libgbm1 libglx-mesa0 libwayland-egl1 libegl1 libgles2 mesa-vulkan-drivers libvulkan1
 fi
 
 cat > "${WORK_DIR}/openpenos-denial.service" << 'EOF'
 [Unit]
 Description=OpenPenOS Second Desktop: Denial Compositor & Flutter Shell (Panfrost GLES)
-After=systemd-user-sessions.service dbus.service openpenos-hw-init.service openpenos-wifi.service openpenos-weston.service openpenos-miniapp.service
+After=systemd-user-sessions.service dbus.service openpenos-hw-init.service openpenos-wifi.service
 Wants=dbus.service upower.service
 Conflicts=openpenos-weston.service openpenos-miniapp.service
 OnFailure=openpenos-desktop-fallback.service
@@ -328,6 +342,8 @@ StartLimitBurst=2
 Type=simple
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=TZ=Asia/Shanghai
+Environment=LANG=zh_CN.UTF-8
+Environment=LANGUAGE=zh_CN:zh
 ExecStartPre=/usr/local/sbin/openpenos-desktop touch-calibration enable
 ExecStart=/bin/sh -c 'cur="$(readlink -f /mnt/userdisk/denial/current)"; exec /bin/bash "$cur/run-denial-openpenos.sh" "$cur" /mnt/userdisk/denial desktop'
 ExecStopPost=-/usr/local/sbin/openpenos-desktop touch-calibration disable
@@ -365,7 +381,7 @@ EOF
 cat > "${WORK_DIR}/openpenos-weston.service" << 'EOF'
 [Unit]
 Description=OpenPenOS Pure-Black Rotated Weston Compositor (Mali-G52 GLES2)
-After=systemd-user-sessions.service dbus.service openpenos-denial.service
+After=systemd-user-sessions.service dbus.service
 Conflicts=openpenos-denial.service
 
 [Service]
@@ -400,9 +416,9 @@ mkdir -p /mnt/userdisk/denial/packages /mnt/userdisk/denial/releases /mnt/userdi
 '
 
 if [ -d "${PANFROST_DEB_DIR}" ] && ls "${PANFROST_DEB_DIR}"/mesa-libgallium_*.deb >/dev/null 2>&1; then
-    HAVE_PAN25="$("${ADB}" shell 'test -f /mnt/userdisk/denial/gpu-panfrost/50_mesa.json && ls /mnt/userdisk/denial/gpu-panfrost/usr/lib/aarch64-linux-gnu/libgallium-*.so >/dev/null 2>&1 && echo YES || echo NO' </dev/null | tr -d '\r')"
+    HAVE_PAN25="$("${ADB}" shell 'test -f /mnt/userdisk/denial/gpu-panfrost/50_mesa.json && test -f /mnt/userdisk/denial/gpu-panfrost/panfrost_icd.json && test -f /mnt/userdisk/denial/gpu-panfrost/usr/lib/aarch64-linux-gnu/libvulkan_panfrost.so && test -f /mnt/userdisk/denial/gpu-panfrost/usr/lib/aarch64-linux-gnu/libwayland-egl.so.1 && ls /mnt/userdisk/denial/gpu-panfrost/usr/lib/aarch64-linux-gnu/libgallium-*.so >/dev/null 2>&1 && echo YES || echo NO' </dev/null | tr -d '\r')"
     if [ "${HAVE_PAN25}" != "YES" ]; then
-        echo "      Staging isolated Mesa 25 Panfrost runtime into /mnt/userdisk/denial/gpu-panfrost..."
+        echo "      Staging isolated Mesa 25 Panfrost + PanVK runtime into /mnt/userdisk/denial/gpu-panfrost..."
         python3 - "${PANFROST_DEB_DIR}" "${WORK_DIR}/gpu-panfrost.tar.gz" << 'PY'
 import io, subprocess, tarfile
 from pathlib import Path
@@ -427,6 +443,7 @@ PY
             gzip -dc /mnt/userdisk/denial/downloads/gpu-panfrost.tar.gz | tar -xf - -C /mnt/userdisk/denial/gpu-panfrost
             rm -f /mnt/userdisk/denial/downloads/gpu-panfrost.tar.gz
             printf "{\"file_format_version\":\"1.0.0\",\"ICD\":{\"library_path\":\"/mnt/userdisk/denial/gpu-panfrost/usr/lib/aarch64-linux-gnu/libEGL_mesa.so.0\"}}\n" > /mnt/userdisk/denial/gpu-panfrost/50_mesa.json
+            printf "{\"file_format_version\":\"1.0.0\",\"ICD\":{\"library_path\":\"/mnt/userdisk/denial/gpu-panfrost/usr/lib/aarch64-linux-gnu/libvulkan_panfrost.so\",\"api_version\":\"1.1.0\"}}\n" > /mnt/userdisk/denial/gpu-panfrost/panfrost_icd.json
         ' </dev/null
     fi
 fi
@@ -476,34 +493,179 @@ RELEASE_ID="$(cat "${WORK_DIR}/release.id")"
 "${ADB}" push "${WORK_DIR}/catalog.json" "/mnt/userdisk/denial/downloads/catalog.json.stage" >/dev/null
 "${ADB}" push "${WORK_DIR}/installed.parts" "/mnt/userdisk/denial/downloads/installed.parts.stage" >/dev/null
 
-ASSEMBLE_RES="$("${ADB}" shell "
+cat > "${WORK_DIR}/assemble-denial.sh" << ASSEMBLE_EOF
+#!/bin/sh
 set -eu
 ROOT=/mnt/userdisk/denial
 ID='${RELEASE_ID}'
-PLAN_HASH=\$(sha256sum \"\${ROOT}/downloads/installed.parts.stage\" | cut -d' ' -f1)
-REL=\"\${ROOT}/releases/online-\${ID}-\${PLAN_HASH}\"
-STAGE=\"\${ROOT}/releases/.stage-\$\$\"
-rm -rf \"\${STAGE}\" \"\${REL}\"
-mkdir -p \"\${STAGE}\"
-: > \"\${STAGE}/installation.sha256\"
+PLAN_HASH=\$(sha256sum "\${ROOT}/downloads/installed.parts.stage" | cut -d' ' -f1)
+REL="\${ROOT}/releases/online-\${ID}-\${PLAN_HASH}"
+STAGE="\${ROOT}/releases/.stage-\$\$"
+rm -rf "\${STAGE}" "\${REL}"
+mkdir -p "\${STAGE}"
+: > "\${STAGE}/installation.sha256"
 while read -r NAME HASH SIZE; do
-    [ \"\${NAME}\" = shared ] && continue
-    CACHE=\"\${ROOT}/packages/\${NAME}-\${HASH}\"
-    cp -al \"\${CACHE}/tree/.\" \"\${STAGE}/\"
-    sed 's/  tree\//  /' \"\${CACHE}/checksums\" >> \"\${STAGE}/installation.sha256\"
-done < \"\${ROOT}/downloads/installed.parts.stage\"
-(cd \"\${STAGE}\" && find . -type l | while IFS= read -r P; do printf '%s\t%s\n' \"\${P}\" \"\$(readlink \"\${P}\")\"; done) > \"\${STAGE}/installation.links\"
-mv -f \"\${ROOT}/downloads/catalog.json.stage\" \"\${STAGE}/catalog.json\"
-mv -f \"\${ROOT}/downloads/installed.parts.stage\" \"\${STAGE}/installed.parts\"
-sh \"\${STAGE}/prepare-device.sh\" \"\${STAGE}\" \"\${ROOT}\" \"\${ROOT}\"
-mv \"\${STAGE}\" \"\${REL}\"
-ln -s \"\${REL}\" \"\${ROOT}/.next_current\"
-mv -Tf \"\${ROOT}/.next_current\" \"\${ROOT}/current\"
-touch \"\${ROOT}/.migration-complete\"
-/bin/bash \"\${ROOT}/current/run-denial-openpenos.sh\" \"\${ROOT}/current\" \"\${ROOT}\" probe
+    [ "\${NAME}" = shared ] && continue
+    CACHE="\${ROOT}/packages/\${NAME}-\${HASH}"
+    cp -al "\${CACHE}/tree/." "\${STAGE}/"
+    sed 's/  tree\//  /' "\${CACHE}/checksums" >> "\${STAGE}/installation.sha256"
+done < "\${ROOT}/downloads/installed.parts.stage"
+(cd "\${STAGE}" && find . -type l | while IFS= read -r P; do printf '%s\t%s\n' "\${P}" "\$(readlink "\${P}")"; done) > "\${STAGE}/installation.links"
+mv -f "\${ROOT}/downloads/catalog.json.stage" "\${STAGE}/catalog.json"
+mv -f "\${ROOT}/downloads/installed.parts.stage" "\${STAGE}/installed.parts"
+sh "\${STAGE}/prepare-device.sh" "\${STAGE}" "\${ROOT}" "\${ROOT}"
+mv "\${STAGE}" "\${REL}"
+ln -s "\${REL}" "\${ROOT}/.next_current"
+mv -Tf "\${ROOT}/.next_current" "\${ROOT}/current"
+touch "\${ROOT}/.migration-complete"
+mkdir -p /etc/pam.d /etc/fonts /usr/share/fonts/opentype/noto
+cat > /etc/pam.d/denial-nopass << 'PAM_EOF'
+#%PAM-1.0
+auth    sufficient pam_permit.so
+account sufficient pam_permit.so
+PAM_EOF
+chmod 0644 /etc/pam.d/denial-nopass
+
+cat > /etc/fonts/local.conf << 'FC_EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <alias>
+    <family>sans-serif</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>Noto Sans</family>
+      <family>Noto Sans JP</family>
+      <family>Noto Sans CJK JP</family>
+      <family>Noto Sans KR</family>
+      <family>Noto Sans CJK KR</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Sans Symbols</family>
+      <family>Noto Sans Symbols 2</family>
+      <family>Noto Sans Math</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>system-ui</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>Noto Sans</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Sans Symbols</family>
+      <family>Noto Sans Symbols 2</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>serif</family>
+    <prefer>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>DejaVu Serif</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>monospace</family>
+    <prefer>
+      <family>DejaVu Sans Mono</family>
+      <family>Noto Sans SC</family>
+      <family>Noto Sans CJK SC</family>
+      <family>WenQuanYi Micro Hei</family>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+  <alias>
+    <family>emoji</family>
+    <prefer>
+      <family>Noto Color Emoji</family>
+    </prefer>
+  </alias>
+</fontconfig>
+FC_EOF
+chmod 0644 /etc/fonts/local.conf
+
+# Expose Denial's CJK/Emoji fonts under /usr/share/fonts so Flutter scans them directly
+ln -sfn "\${ROOT}/current/runtime/share/fonts/NotoSansCJKsc-Regular.otf" /usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf
+ln -sfn "\${ROOT}/current/runtime/share/fonts/NotoColorEmoji.ttf" /usr/share/fonts/opentype/noto/NotoColorEmoji.ttf
+if [ -d /mnt/userdisk/.cache_sys/fonts ]; then
+    for sf in NotoSansSymbols-Regular.ttf NotoSansSymbols2-Regular.ttf NotoSansMath-Regular.ttf; do
+        if [ -r "/mnt/userdisk/.cache_sys/fonts/\${sf}" ]; then
+            cp -f "/mnt/userdisk/.cache_sys/fonts/\${sf}" /usr/share/fonts/opentype/noto/
+        fi
+    done
+fi
+if [ ! -r /usr/share/fonts/opentype/noto/NotoSansSC-Bold.otf ] && [ -b /dev/mmcblk1p9 ]; then
+    RO_MNT=/tmp/openpenos_ro_fonts
+    mkdir -p "\${RO_MNT}"
+    if mount -o ro /dev/mmcblk1p9 "\${RO_MNT}" 2>/dev/null; then
+        for yf in OFL.txt NotoSansSC-Light.otf NotoSansSC-Regular.otf NotoSansSC-Medium.otf NotoSansSC-Bold.otf \
+                  NotoSansJP-Regular.otf NotoSansJP-Medium.otf NotoSansKR-Regular.otf NotoSansKR-Medium.otf \
+                  NotoSans-Regular.ttf NotoSans-Bold.ttf NotoSans-Italic.ttf NotoSans-BoldItalic.ttf; do
+            if [ -r "\${RO_MNT}/usr/share/fonts/youdao/\${yf}" ]; then
+                cp -f "\${RO_MNT}/usr/share/fonts/youdao/\${yf}" /usr/share/fonts/opentype/noto/ || true
+            fi
+        done
+        umount "\${RO_MNT}" 2>/dev/null || true
+    fi
+    rmdir "\${RO_MNT}" 2>/dev/null || true
+fi
+rm -rf "\${ROOT}/cache/fontconfig"
+if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f /usr/share/fonts || true
+elif [ -x "\${ROOT}/current/runtime/system/usr/bin/fc-cache" ]; then
+    "\${ROOT}/current/runtime/system/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1" --inhibit-cache \
+        --library-path "\${ROOT}/current/runtime/system/usr/lib/aarch64-linux-gnu:\${ROOT}/current/runtime/system/lib/aarch64-linux-gnu" \
+        "\${ROOT}/current/runtime/system/usr/bin/fc-cache" -f /usr/share/fonts || true
+fi
+
+# Configure 512 MiB ZRAM swap now and persist in openpenos-hw-init.sh for every boot
+if [ -b /dev/zram0 ] && ! grep -q '^/dev/zram0 ' /proc/swaps 2>/dev/null; then
+    modprobe zram 2>/dev/null || true
+    for alg in zstd lzo-rle lzo; do
+        if grep -qw "\${alg}" /sys/block/zram0/comp_algorithm 2>/dev/null; then
+            echo "\${alg}" > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+            break
+        fi
+    done
+    echo 536870912 > /sys/block/zram0/disksize 2>/dev/null || true
+    mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null || true
+    echo 80 > /proc/sys/vm/swappiness 2>/dev/null || true
+    echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
+fi
+if [ -f /usr/local/sbin/openpenos-hw-init.sh ] && ! grep -q '/dev/zram0' /usr/local/sbin/openpenos-hw-init.sh; then
+    cat >> /usr/local/sbin/openpenos-hw-init.sh << 'ZRAM_EOF'
+
+# Configure 512 MiB ZRAM swap for 1 GB RAM stability
+if [ -b /dev/zram0 ] && ! grep -q '^/dev/zram0 ' /proc/swaps 2>/dev/null; then
+    modprobe zram 2>/dev/null || true
+    for alg in zstd lzo-rle lzo; do
+        if grep -qw "\$alg" /sys/block/zram0/comp_algorithm 2>/dev/null; then
+            echo "\$alg" > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+            break
+        fi
+    done
+    echo 536870912 > /sys/block/zram0/disksize 2>/dev/null || true
+    mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null || true
+    echo 80 > /proc/sys/vm/swappiness 2>/dev/null || true
+    echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
+fi
+ZRAM_EOF
+fi
+
+# Clear any accidental localsend software-rendering fallback sentinel so Panfrost GLES is used
+rm -f "\${ROOT}/config/localsend_app/"*software* "\${ROOT}/data/localsend_app/"*software* 2>/dev/null || true
+
+/bin/bash "\${ROOT}/current/run-denial-openpenos.sh" "\${ROOT}/current" "\${ROOT}" probe
 /usr/local/sbin/openpenos-desktop status
 echo __ASSEMBLE_OK__
-" </dev/null | tr -d '\r')"
+ASSEMBLE_EOF
+"${ADB}" push "${WORK_DIR}/assemble-denial.sh" /tmp/openpenos-denial-assemble.sh >/dev/null
+ASSEMBLE_RES="$("${ADB}" shell 'sh /tmp/openpenos-denial-assemble.sh; rc=$?; rm -f /tmp/openpenos-denial-assemble.sh; exit $rc' </dev/null | tr -d '\r')"
 printf '%s\n' "${ASSEMBLE_RES}"
 case "${ASSEMBLE_RES}" in
     *__ASSEMBLE_OK__*) ;;

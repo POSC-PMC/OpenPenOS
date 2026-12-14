@@ -72,12 +72,32 @@ case "$app" in
         settings_libs=$desktop/usr/lib/aarch64-linux-gnu:$desktop/lib/aarch64-linux-gnu:$system_libs:$runtime/system/lib/aarch64-linux-gnu
         export DENIAL_SETTINGS_LOG=$XDG_RUNTIME_DIR/settings-wgpu.log
         : >"$DENIAL_SETTINGS_LOG"
+        if [ "${DENIAL_SETTINGS_SOFTWARE:-0}" != 1 ] &&
+           [ -f "$panfrost_libs/dri/panfrost_dri.so" ] &&
+           [ -f "$panfrost_libs/libwayland-egl.so.1" ]; then
+            unset LIBGL_ALWAYS_SOFTWARE VK_DRIVER_FILES VK_ICD_FILENAMES
+            hw_libs=$panfrost_libs:$settings_libs
+            export WGPU_BACKEND=gl
+            export GBM_BACKENDS_PATH=$panfrost_libs/gbm
+            export LIBGL_DRIVERS_PATH=$panfrost_libs/dri:$desktop/usr/lib/aarch64-linux-gnu/dri:$system_libs/dri
+            export __EGL_VENDOR_LIBRARY_FILENAMES=$panfrost_dir/50_mesa.json
+            echo 'hardware=panfrost-gles' >"$XDG_RUNTIME_DIR/settings-renderer"
+            set +e
+            "$loader" --inhibit-cache --library-path "$hw_libs" "$settings" "$@"
+            rc=$?
+            set -e
+            if [ "$rc" -eq 0 ] || [ "$rc" -eq 130 ] || [ "$rc" -eq 143 ]; then
+                exit "$rc"
+            fi
+            unset WGPU_BACKEND
+            echo "Panfrost GLES renderer exited with $rc; falling back to lavapipe" >>"$DENIAL_SETTINGS_LOG"
+        fi
         export LIBGL_ALWAYS_SOFTWARE=1
         export LIBGL_DRIVERS_PATH=$desktop/usr/lib/aarch64-linux-gnu/dri:$runtime/system/usr/lib/aarch64-linux-gnu/dri
         export __EGL_VENDOR_LIBRARY_FILENAMES=$XDG_RUNTIME_DIR/denial-mesa-egl.json
         export VK_DRIVER_FILES="$XDG_RUNTIME_DIR/denial-lavapipe.json"
         export VK_ICD_FILENAMES=$VK_DRIVER_FILES
-        export LP_NUM_THREADS=${DENIAL_SOFTWARE_RENDER_THREADS:-2}
+        export LP_NUM_THREADS=${DENIAL_SOFTWARE_RENDER_THREADS:-$(awk '/^MemTotal:/ { if ($2 < 1500000) print 1; else print 2; exit }' /proc/meminfo 2>/dev/null || echo 1)}
         echo 'software=lavapipe' >"$XDG_RUNTIME_DIR/settings-renderer"
         exec "$loader" --inhibit-cache --library-path "$settings_libs" "$settings" "$@"
         ;;
@@ -143,7 +163,7 @@ fi
 if [ "$app" != piliplus ]; then
     export LIBGL_ALWAYS_SOFTWARE=1
     export FLUTTER_LINUX_RENDERER=software
-    export LP_NUM_THREADS=${DENIAL_SOFTWARE_RENDER_THREADS:-2}
+    export LP_NUM_THREADS=${DENIAL_SOFTWARE_RENDER_THREADS:-$(awk '/^MemTotal:/ { if ($2 < 1500000) print 1; else print 2; exit }' /proc/meminfo 2>/dev/null || echo 1)}
     echo "DENIAL_FLUTTER app=$app selected=flutter-software"
 fi
 exec "$bundle/$app" "$@"

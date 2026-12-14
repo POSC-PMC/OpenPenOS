@@ -1,0 +1,13 @@
+diff --git a/drivers/cpufreq/rockchip-cpufreq.c b/drivers/cpufreq/rockchip-cpufreq.c
+index f5e26517c..bcb3abe67 100644
+--- a/drivers/cpufreq/rockchip-cpufreq.c
++++ b/drivers/cpufreq/rockchip-cpufreq.c
+@@ -995,7 +995,7 @@ static int __init rockchip_cpufreq_driver_init(void)
+ 	}
+ 	return ret;
+ }
+-module_init(rockchip_cpufreq_driver_init);
++late_initcall(rockchip_cpufreq_driver_init);
+ 
+ MODULE_AUTHOR("Finley Xiao <finley.xiao@rock-chips.com>");
+ MODULE_DESCRIPTION("Rockchip cpufreq driver");

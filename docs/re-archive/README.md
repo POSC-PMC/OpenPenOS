@@ -1,0 +1,29 @@
+# OpenPenOS Reverse-Engineering Archive
+
+This directory archives verified reverse-engineering findings, IPC/ALSA/D-Bus protocols, hardware configuration matrices, and reusable analysis scripts for Youdao stock firmware binaries, so future device bring-up and bugfixes do not repeat IDA Pro work from scratch.
+
+> **Storage policy**: Keep raw stock binaries, IDA `.i64` databases, and bulk decompilation dumps **out of Git** (under `/build/re-bins/`, `/build/ida-cache/`, `/build/re-dumps/`, which are ignored by `.gitignore`). Check in only clean Markdown analyses and reusable scripts under `docs/re-archive/`.
+
+## Index
+
+- **[audio-and-bluetooth.md](audio-and-bluetooth.md)** — Stock `SoundPlayer`, `libydhal_devices.so` (`amixer` / `snd_hctl` / `bluealsa` / `spk_vol_table`), `bt-manager` (`bluealsa` + AVRCP), `libyddal_adapter.so` / `libyddal_business.so` / `libyddal_common_soundplayer.so` (`YHeadSetModule`, `YVolumeModule`, `YSoundPlayerInterface`), `/tmp/headSetStatus`, UBUS events, and the full cross-device `/usr/configs/youdao_hal_audio_config.json` vs OpenFalcon profile matrix.
+- **[../openfalcon/docs/stock-falcon-symbols.md](../openfalcon/docs/stock-falcon-symbols.md)** — P5 (`Almond_V0`) `libfalcon.so` touch, Choreographer, gesture, Yoga layout, RichText, IME, service bridge, and `YBrightnessModule::keepScreenOn()` symbols.
+- **[../openfalcon/docs/device-sleep-prevention.md](../openfalcon/docs/device-sleep-prevention.md)** — Kernel/power-management sleep & wakeup architecture across all pen models (`R1`, `R3`, `X5`, `X3S`, `P5`, `X6P`, `X7P`).
+
+## Reusable IDA Pro 9.3 Scripts
+
+### `scripts/ida_dump_audio_bt.py`
+
+Headlessly loads an AArch64 stock ELF binary with IDA Pro 9.3 (`/home/xiaoheng/ida-pro-9.3/idat`), searches strings and symbols matching audio/Bluetooth/route keywords, and exports Hex-Rays decompilations (with disassembly fallback) to a text dump:
+
+```bash
+mkdir -p build/ida-cache build/re-dumps build/re-bins/p5
+
+# Pull target binaries from device via adb or of-ctl, then run:
+/home/xiaoheng/ida-pro-9.3/idat -A -B \
+  -o"$(pwd)/build/ida-cache/SoundPlayer.i64" \
+  -S"$(pwd)/docs/re-archive/scripts/ida_dump_audio_bt.py $(pwd)/build/re-dumps/SoundPlayer.txt" \
+  "$(pwd)/build/re-bins/p5/SoundPlayer"
+```
+
+Note: Remember to pass the output path inside the `-S"..."` argument string (e.g. `-S"script.py out.txt"`), because IDAPython reads arguments from `idc.ARGV`. To inspect an existing `.i64` database read-only, call `idaapi.set_database_flag(idaapi.DBFL_KILL)` inside a script before exiting.

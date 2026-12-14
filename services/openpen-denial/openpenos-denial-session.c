@@ -21,6 +21,7 @@
 #include <glob.h>
 #include <limits.h>
 #include <linux/input.h>
+#include <linux/uinput.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
@@ -99,6 +100,138 @@ static void restore_backlight(const char *bl_dir, int brightness) {
     write_str_file(path, val);
 }
 
+static void discover_accel_iio(char iio_dir[PATH_MAX], int *saved_freq_out) {
+    iio_dir[0] = '\0';
+    *saved_freq_out = -1;
+    const char *env_dir = getenv("DENIAL_IIO_ACCEL_DIR");
+    if (env_dir && env_dir[0] == '/') {
+        char probe[PATH_MAX];
+        snprintf(probe, sizeof(probe), "%s/in_accel_x_raw", env_dir);
+        if (access(probe, R_OK) == 0) {
+            snprintf(iio_dir, PATH_MAX, "%s", env_dir);
+        }
+    }
+    if (!iio_dir[0]) {
+        glob_t g = {0};
+        if (glob("/sys/bus/iio/devices/iio:device*", 0, NULL, &g) == 0) {
+            for (size_t i = 0; i < g.gl_pathc; i++) {
+                char x[PATH_MAX], y[PATH_MAX], z[PATH_MAX];
+                snprintf(x, sizeof(x), "%s/in_accel_x_raw", g.gl_pathv[i]);
+                snprintf(y, sizeof(y), "%s/in_accel_y_raw", g.gl_pathv[i]);
+                snprintf(z, sizeof(z), "%s/in_accel_z_raw", g.gl_pathv[i]);
+                if (access(x, R_OK) == 0 && access(y, R_OK) == 0 && access(z, R_OK) == 0) {
+                    snprintf(iio_dir, PATH_MAX, "%s", g.gl_pathv[i]);
+                    break;
+                }
+            }
+        }
+        globfree(&g);
+    }
+    if (!iio_dir[0]) return;
+    char freq_path[PATH_MAX];
+    snprintf(freq_path, sizeof(freq_path), "%s/sampling_frequency", iio_dir);
+    if (access(freq_path, R_OK) == 0) {
+        *saved_freq_out = read_int_file(freq_path, -1);
+        write_str_file(freq_path, "25\n");
+    }
+}
+
+static int is_youdao_p5(void) {
+    int fd = open("/proc/device-tree/compatible", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    char buf[256];
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    for (ssize_t i = 0; i < n; i++) {
+        if (buf[i] == '\0') buf[i] = ' ';
+    }
+    buf[n] = '\0';
+    return strstr(buf, "youdao,p5") != NULL;
+}
+
+static int create_uinput_back_device(void) {
+    int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return -1;
+    if (ioctl(fd, UI_SET_EVBIT, EV_KEY) < 0 ||
+        ioctl(fd, UI_SET_EVBIT, EV_SYN) < 0 ||
+        ioctl(fd, UI_SET_KEYBIT, KEY_BACK) < 0 ||
+        ioctl(fd, UI_SET_KEYBIT, KEY_ESC) < 0 ||
+        ioctl(fd, UI_SET_KEYBIT, KEY_VOLUMEUP) < 0 ||
+        ioctl(fd, UI_SET_KEYBIT, KEY_VOLUMEDOWN) < 0) {
+        close(fd);
+        return -1;
+    }
+    struct uinput_setup usetup;
+    memset(&usetup, 0, sizeof(usetup));
+    usetup.id.bustype = BUS_VIRTUAL;
+    usetup.id.vendor = 0x1d6b;
+    usetup.id.product = 0x0105;
+    usetup.id.version = 1;
+    snprintf(usetup.name, UINPUT_MAX_NAME_SIZE, "OpenPenOS Denial Virtual Keys");
+    if (ioctl(fd, UI_DEV_SETUP, &usetup) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) {
+        close(fd);
+        return -1;
+    }
+    (void)system("udevadm settle --timeout=1 >/dev/null 2>&1");
+    return fd;
+}
+
+static void emit_uinput_key_tap(int uinput_fd, unsigned code) {
+    if (uinput_fd < 0) return;
+    struct input_event ev[2];
+    memset(ev, 0, sizeof(ev));
+    ev[0].type = EV_KEY;
+    ev[0].code = (unsigned short)code;
+    ev[0].value = 1;
+    ev[1].type = EV_SYN;
+    ev[1].code = SYN_REPORT;
+    ev[1].value = 0;
+    (void)write(uinput_fd, ev, sizeof(ev));
+    usleep(5000);
+    ev[0].value = 0;
+    (void)write(uinput_fd, ev, sizeof(ev));
+}
+
+static int publish_accel_sample(const char *iio_dir, const char *sensor_path,
+                                const char *tmp_path, int is_p5) {
+    char p[PATH_MAX];
+    snprintf(p, sizeof(p), "%s/in_accel_x_raw", iio_dir);
+    int x = read_int_file(p, INT_MIN);
+    snprintf(p, sizeof(p), "%s/in_accel_y_raw", iio_dir);
+    int y = read_int_file(p, INT_MIN);
+    snprintf(p, sizeof(p), "%s/in_accel_z_raw", iio_dir);
+    int z = read_int_file(p, INT_MIN);
+    if (x == INT_MIN || y == INT_MIN || z == INT_MIN) return -1;
+
+    if (is_p5) {
+        /* Stock 4.19 SC7A20E registers differ from mainline st_accel axes:
+         * st_accel x (0x29) = along-pen, y (0x2B) = screen-normal +Z,
+         * z (0x2D) = across-pen (+ in right-hand grip, - in left-hand grip).
+         * Attenuate screen-normal Z so hand-held 25-72 deg tilts rotate smoothly. */
+        int raw_x = x, raw_y = y, raw_z = z;
+        x = raw_z;
+        y = raw_x;
+        z = raw_y / 3;
+    }
+
+    int fd = open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    char line[96];
+    int len = snprintf(line, sizeof(line), "x=%d;y=%d;z=%d\n", x, y, z);
+    ssize_t w = (len > 0) ? write(fd, line, (size_t)len) : -1;
+    close(fd);
+    if (w != len) {
+        unlink(tmp_path);
+        return -1;
+    }
+    if (rename(tmp_path, sensor_path) != 0) {
+        unlink(tmp_path);
+        return -1;
+    }
+    return 0;
+}
+
 static int test_bit(unsigned bit, const unsigned char *arr, size_t bytes) {
     size_t idx = bit / 8;
     if (idx >= bytes) return 0;
@@ -136,6 +269,14 @@ static void discover_buttons(int *power_fd_out, int side_fds[MAX_SIDE_FDS], int 
             !test_bit(EV_KEY, evbits, sizeof(evbits)) ||
             test_bit(EV_ABS, evbits, sizeof(evbits)) ||
             ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keybits)), keybits) < 0) {
+            close(fd);
+            continue;
+        }
+
+        /* Skip our own virtual uinput keyboard */
+        char dev_name[128] = {0};
+        if (ioctl(fd, EVIOCGNAME(sizeof(dev_name)), dev_name) >= 0 &&
+            strcmp(dev_name, "OpenPenOS Denial Virtual Keys") == 0) {
             close(fd);
             continue;
         }
@@ -224,8 +365,12 @@ int main(int argc, char **argv) {
         restore_backlight(bl_dir, saved_brightness);
     }
 
+    int is_p5 = is_youdao_p5();
+    int uinput_fd = create_uinput_back_device();
+
     int power_fd = -1;
     int side_fds[MAX_SIDE_FDS];
+    int side_grabbed[MAX_SIDE_FDS] = {0};
     int side_count = 0;
     discover_buttons(&power_fd, side_fds, &side_count);
 
@@ -239,6 +384,29 @@ int main(int argc, char **argv) {
     snprintf(released_path, sizeof(released_path), "%s/released", session_dir);
     setenv("DENIAL_SESSION_READY", ready_path, 1);
     setenv("DENIAL_SESSION_RELEASED", released_path, 1);
+
+    char sensor_path[PATH_MAX] = {0};
+    char sensor_tmp_path[PATH_MAX] = {0};
+    char iio_dir[PATH_MAX] = {0};
+    char bl_power_path[PATH_MAX] = {0};
+    int saved_iio_freq = -1;
+    const char *ext_sensor = getenv("DENIAL_SENSOR_AXIS_DATA");
+    if (!ext_sensor || !ext_sensor[0]) {
+        discover_accel_iio(iio_dir, &saved_iio_freq);
+        if (iio_dir[0]) {
+            snprintf(sensor_path, sizeof(sensor_path), "%s/sensor-axis", session_dir);
+            snprintf(sensor_tmp_path, sizeof(sensor_tmp_path), "%s/sensor-axis.tmp", session_dir);
+            if (publish_accel_sample(iio_dir, sensor_path, sensor_tmp_path, is_p5) == 0) {
+                setenv("DENIAL_SENSOR_AXIS_DATA", sensor_path, 1);
+                fprintf(stderr, "OPENPENOS_DENIAL_ACCEL iio=%s path=%s p5=%d\n", iio_dir, sensor_path, is_p5);
+            } else {
+                iio_dir[0] = '\0';
+            }
+        }
+    }
+    if (bl_dir[0]) {
+        snprintf(bl_power_path, sizeof(bl_power_path), "%s/bl_power", bl_dir);
+    }
 
     int power_pipe[2];
     if (pipe2(power_pipe, O_CLOEXEC | O_NONBLOCK) != 0) {
@@ -264,6 +432,7 @@ int main(int argc, char **argv) {
     }
     if (runner_pid == 0) {
         close(power_pipe[1]);
+        if (uinput_fd >= 0) close(uinput_fd);
         if (power_fd >= 0) close(power_fd);
         for (int i = 0; i < side_count; i++) close(side_fds[i]);
 
@@ -290,6 +459,7 @@ int main(int argc, char **argv) {
     int power_grabbed = 0;
     int64_t start_deadline = now_ms() + STARTUP_TIMEOUT_MS;
     int64_t side_hold_since = 0;
+    int64_t last_sensor_ms = now_ms();
     unsigned side_held_code = 0;
     int exit_status = 0;
     int runner_reaped = 0;
@@ -310,12 +480,19 @@ int main(int argc, char **argv) {
                 if (power_fd >= 0 && ioctl(power_fd, EVIOCGRAB, 1) == 0) {
                     power_grabbed = 1;
                 }
+                if (uinput_fd >= 0) {
+                    for (int i = 0; i < side_count; i++) {
+                        if (ioctl(side_fds[i], EVIOCGRAB, 1) == 0) {
+                            side_grabbed[i] = 1;
+                        }
+                    }
+                }
                 int rfd = open(released_path, O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
                 if (rfd < 0) break;
                 close(rfd);
                 active = 1;
-                fprintf(stderr, "OPENPENOS_DENIAL_ACTIVE runner=%d power_fd=%d side_fds=%d\n",
-                        (int)runner_pid, power_fd, side_count);
+                fprintf(stderr, "OPENPENOS_DENIAL_ACTIVE runner=%d power_fd=%d side_fds=%d uinput_fd=%d\n",
+                        (int)runner_pid, power_fd, side_count, uinput_fd);
             } else if (now_ms() > start_deadline) {
                 fprintf(stderr, "OPENPENOS_DENIAL_TIMEOUT waiting for session ready\n");
                 exit_status = 98;
@@ -323,7 +500,17 @@ int main(int argc, char **argv) {
             }
         }
 
-        int timeout_ms = active ? 500 : 50;
+        if (active && iio_dir[0]) {
+            int64_t now = now_ms();
+            if (now - last_sensor_ms >= 180) {
+                last_sensor_ms = now;
+                if (!bl_power_path[0] || read_int_file(bl_power_path, 0) == 0) {
+                    (void)publish_accel_sample(iio_dir, sensor_path, sensor_tmp_path, is_p5);
+                }
+            }
+        }
+
+        int timeout_ms = active ? (iio_dir[0] ? 200 : 500) : 50;
         if (side_hold_since > 0) {
             int64_t elapsed = now_ms() - side_hold_since;
             if (elapsed >= SIDE_HOLD_SWITCH_MS) {
@@ -390,6 +577,9 @@ int main(int argc, char **argv) {
                         side_held_code = ev.code;
                         side_hold_since = now_ms();
                     } else if (ev.value == 0 && side_held_code == ev.code) {
+                        if (side_hold_since > 0 && active && side_grabbed[i] && uinput_fd >= 0) {
+                            emit_uinput_key_tap(uinput_fd, ev.code);
+                        }
                         side_held_code = 0;
                         side_hold_since = 0;
                     }
@@ -403,7 +593,16 @@ int main(int argc, char **argv) {
         (void)ioctl(power_fd, EVIOCGRAB, 0);
     }
     if (power_fd >= 0) close(power_fd);
-    for (int i = 0; i < side_count; i++) close(side_fds[i]);
+    for (int i = 0; i < side_count; i++) {
+        if (side_grabbed[i]) {
+            (void)ioctl(side_fds[i], EVIOCGRAB, 0);
+        }
+        close(side_fds[i]);
+    }
+    if (uinput_fd >= 0) {
+        (void)ioctl(uinput_fd, UI_DEV_DESTROY);
+        close(uinput_fd);
+    }
 
     if (!runner_reaped) {
         stop_runner_group(runner_pid);
@@ -414,7 +613,15 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (iio_dir[0] && saved_iio_freq > 0) {
+        char freq_path[PATH_MAX], fval[32];
+        snprintf(freq_path, sizeof(freq_path), "%s/sampling_frequency", iio_dir);
+        snprintf(fval, sizeof(fval), "%d\n", saved_iio_freq);
+        write_str_file(freq_path, fval);
+    }
     restore_backlight(bl_dir, saved_brightness);
+    if (sensor_tmp_path[0]) unlink(sensor_tmp_path);
+    if (sensor_path[0]) unlink(sensor_path);
     unlink(ready_path);
     unlink(released_path);
     rmdir(session_dir);
