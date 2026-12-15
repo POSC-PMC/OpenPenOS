@@ -7,6 +7,7 @@ This directory archives verified reverse-engineering findings, IPC/ALSA/D-Bus pr
 ## Index
 
 - **[audio-and-bluetooth.md](audio-and-bluetooth.md)** — Stock `SoundPlayer`, `libydhal_devices.so` (`amixer` / `snd_hctl` / `bluealsa` / `spk_vol_table`), `bt-manager` (`bluealsa` + AVRCP), `libyddal_adapter.so` / `libyddal_business.so` / `libyddal_common_soundplayer.so` (`YHeadSetModule`, `YVolumeModule`, `YSoundPlayerInterface`), `/tmp/headSetStatus`, UBUS events, and the full cross-device `/usr/configs/youdao_hal_audio_config.json` vs OpenFalcon profile matrix.
+- **[mali-gles1-and-game-input.md](mali-gles1-and-game-input.md)** — Stock Mali-G52 (`r25p0` P5 / X7P) `libmali.so.1` GLES 1.1 CM + FBO symbol exports, empty stub sonames, headless EGL/GBM master conflict avoidance, and per-slot multi-touch synthetic keep-awake filtering.
 - **[../openfalcon/docs/stock-falcon-symbols.md](../openfalcon/docs/stock-falcon-symbols.md)** — P5 (`Almond_V0`) `libfalcon.so` touch, Choreographer, gesture, Yoga layout, RichText, IME, service bridge, and `YBrightnessModule::keepScreenOn()` symbols.
 - **[../openfalcon/docs/device-sleep-prevention.md](../openfalcon/docs/device-sleep-prevention.md)** — Kernel/power-management sleep & wakeup architecture across all pen models (`R1`, `R3`, `X5`, `X3S`, `P5`, `X6P`, `X7P`).
 
