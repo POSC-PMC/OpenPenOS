@@ -191,3 +191,25 @@ Key findings from the decompilation:
 | Stock Wordbook (`8080212246010681`) via `StockSidecar` | Renders; spins in background on close | Routed in `20 ms`, renders cleanly (`shot_wordbook.png`), zero background `Animation has started.` after stop |
 | `ExView` (`8000000000000321`) & `8001782559140681` | Launches via `StockSidecar` | Routed in `17–21 ms`, zero `Guardrail` blocks in `stock-sidecar.log` |
 | `Chromium` (`8001237796221269`) DRM conflict guard | Collides on `/dev/dri/card0` | Blocked cleanly (`lastLaunchGuard`: `独占屏幕应用需在原厂系统运行...`), host compositor & `openpen-home` intact (`shot_fixed_verify.png`) |
+
+---
+
+## 8. Decoupling `pen_system_heap.ko` (`/dev/dma_heap/system`) from Pre-Existing `/dev/mali0`
+
+### 8.1 Field Incident (`SA-3LFLJ97T` / `605138`, `Y02` Kernel `#13`)
+
+- **Observed device state**: `Rockchip RK3562 Y02 LP4 V10 Board` (`popcorn_platform`, `OVERHEAD_Y02_SKU_CHN_PLUS`, firmware `4.9.7`), `Linux 5.10.160 #13 SMP Sun Sep 21 16:12:53 CST 2025 aarch64`, `of-agent v0.2.18`, slot `x7p-stock-0.4.3-beta.21`.
+- **Symptom**: Switching to OpenFalcon immediately exited self-managed Weston in `<10 ms` (`weston.log`: `failed to initialize egl` -> `fatal: failed to create compositor backend`; `openfalcon.log`: `Self-managed weston exited early (status=256)`), triggering the 10s Dead-Man's Switch rollback (`restore_stock_runtime()`). Stock `/usr/bin/miniapp` cold-start replayed Youdao's boot splash (`show logo start` in `/userdata/syslog/messages`), making the switch look like a device reboot to the user even though kernel uptime remained continuous (`/proc/uptime`).
+- **Root cause in kernel/syslog**:
+  - Earlier in the same boot, third-party `POSC聊天` (`8000000000182377` v2.8.11) insmodded `/userdata/posc-gpu-y02/bifrost_kbase.ko` (`671,744` bytes, `g17p0-01eac0 (UK version 11.37)`, `srcversion=4667E398C639FBA28A919A9`), leaving `/dev/mali0` resident without unloading on exit and without loading `pen_system_heap.ko` (`/dev/dma_heap/system` absent).
+  - Standard `Y02` kernels do not expose `/dev/dma_heap/system` natively, while bundled `gpu-runtime/mali/lib/libmali.so.1` (`g29p1`) requires `/dev/dma_heap/system` during `eglInitialize`.
+  - Previously `WlCairoWindow::bootstrapSelfManagedWeston()` nested `pen_system_heap.ko` loading inside `if (access("/dev/mali0", R_OK | W_OK) != 0)`, so pre-existing `/dev/mali0` skipped `pen_system_heap.ko` completely.
+
+### 8.2 IDA Pro 9.3 Cross-Check (`pen-gpu-owner`) & Fix
+
+Decompiling `pen-gpu-owner` from `8001237796221269` (`LinuxOperations::Existing @ 0x1f118`, `LinuxOperations::Probe @ 0x23554`, `SystemHeapOperations @ 0x28e20`) confirmed upstream tracks `/dev/mali0` and `/dev/dma_heap/system` (`pen_system_heap.ko`) as independent resources. When `useFirmwareMali` is `false` (Standard `Y02`), loading `pen_system_heap.ko` on top of an already-loaded third-party `bifrost_kbase.ko` enables `eglInitialize` cleanly.
+
+- **Fix (`openfalcon/src/renderer/wl_cairo_window.cpp`, `WlCairoWindow::bootstrapSelfManagedWeston`)**:
+  - Hoisted `modDir` resolution above the `/dev/mali0` gate and moved `/dev/dma_heap/system` / `pen_system_heap.ko` initialization outside `if (access("/dev/mali0", R_OK | W_OK) != 0)`.
+  - Preserved strict `Y02-1` isolation via `!useFirmwareMali` (`access("/usr/lib/libmali.so.1", R_OK) == 0 && access("/sys/module/pen_gpu_platform", F_OK) != 0`) so `Y02-1` (`#24` kernel with firmware `g13p0` Mali) never loads `pen_system_heap.ko`.
+  - Added a bounded `25 x 10 ms` wait loop for `/dev/dma_heap/system` before spawning `weston`, without adding a software (`--use-pixman`) fallback so genuine GPU/driver failures still roll back to Stock cleanly with diagnostics.
