@@ -12,7 +12,7 @@
 | 目录 | 独立 Git | `.gitmodules` 追踪 | 核心职责 |
 | :--- | :--- | :--- | :--- |
 | `.` | `POSC-PMC/OpenPenOS.git` | 根仓 | Linux 6.1 BSP (`boards/youdao-{x3s,p5}`)、`bootmenu/`、`drivers/`、`rootfs/build-debian-rootfs.sh`、`services/{openpen-aid,openpen-denial}`、`scripts/{check-contracts.sh,check-all.sh}`、`docs/re-archive/` |
-| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 6 套主机单测 |
+| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 7 套主机单测 |
 | `openfalcon-hub/` | `POSC-PMC/openfalcon-hub.git` | 否 | Rust 守护/工具 (`crates/{of-agent,of-ctl,of-relay,of-proto}`, ~21.4k LOC)、`bridge/ofbridge.c`、`miniapp/`、`scripts/publish-ota.sh` |
 | `openfalcon-sdk/` | `POSC-PMC/OpenFalcon-SDK.git` | 否 | TS/JS SDK (`packages/{types,sdk,ui,vite-plugin,cli}`, ~18.1k LOC)、`native/`、`flutter/`、`sim-runtime.js` |
 | `piliplus-openfalcon/` | `POSC-PMC/piliplus-openfalcon.git` | 否 | 第三方 Flutter 客户端移植 |
@@ -105,10 +105,10 @@
 ## 6. 本地构建、诊断与统一回归门禁
 
 ```bash
-# 一键全量门禁（契约校验 + OpenFalcon Host 6 套 C++ 单测 + openfalcon-hub Rust 单测）
+# 一键全量门禁（契约校验 + OpenFalcon Host 7 套 C++ 单测 + openfalcon-hub Rust 单测）
 make check                    # 等价于 ./scripts/check-all.sh
 
-# 仅跑 OpenFalcon Host 单测（6 套）
+# 仅跑 OpenFalcon Host 单测（7 套）
 make -C openfalcon check
 
 # 仅跑静态契约门禁（双仓共享文件、Board Profile 符号链接、12 份 JSON 与 OTA 路由校验）
