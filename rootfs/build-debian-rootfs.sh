@@ -936,12 +936,18 @@ if [ -x "${ROOT_DIR}/openfalcon/build/openpenos-${BOARD}/miniapp" ]; then
 elif [ -x "${ROOT_DIR}/openfalcon/build/aarch64/miniapp" ]; then
     make -C "${ROOT_DIR}/openfalcon" CROSS_COMPILE=aarch64-linux-gnu- SYSROOT="${ROOT_DIR}/build/bookworm-sysroot" DESTDIR="${STAGE_DIR}" install
 fi
-if [ -f "${ROOT_DIR}/openfalcon/profiles/${BOARD}.json" ]; then
+if [ -f "${ROOT_DIR}/openfalcon/profiles/${BOARD}-openpenos.json" ]; then
+    install -d "${STAGE_DIR}/etc/openfalcon"
+    install -m 0644 "${ROOT_DIR}/openfalcon/profiles/${BOARD}-openpenos.json" "${STAGE_DIR}/etc/openfalcon/device_profile.json"
+elif [ -f "${ROOT_DIR}/openfalcon/profiles/${BOARD}.json" ]; then
     install -d "${STAGE_DIR}/etc/openfalcon"
     install -m 0644 "${ROOT_DIR}/openfalcon/profiles/${BOARD}.json" "${STAGE_DIR}/etc/openfalcon/device_profile.json"
 elif [ -f "${ROOT_DIR}/boards/${BOARD}/openfalcon_profile.json" ]; then
     install -d "${STAGE_DIR}/etc/openfalcon"
     install -m 0644 "${ROOT_DIR}/boards/${BOARD}/openfalcon_profile.json" "${STAGE_DIR}/etc/openfalcon/device_profile.json"
+else
+    echo "[!] ERROR: No OpenFalcon device profile found for BOARD=${BOARD}" >&2
+    exit 1
 fi
 
 # 6b. Install OpenPenOS AI Daemon (openpen-aid) + ONNX/Sherpa runtime + default models if built
