@@ -1,7 +1,7 @@
 BOARD ?= youdao-x3s
 JOBS  ?= $(shell nproc)
 
-.PHONY: all bootstrap sysroot kernel dtb bootmenu ramboot boot_b openfalcon aid denial deploy-denial rootfs clean
+.PHONY: all bootstrap sysroot kernel dtb bootmenu ramboot boot_b openfalcon aid denial deploy-denial rootfs check clean
 
 all: kernel bootmenu ramboot boot_b openfalcon aid denial
 
@@ -44,6 +44,9 @@ deploy-denial: denial
 
 rootfs: openfalcon aid denial
 	BOARD=$(BOARD) ./rootfs/build-debian-rootfs.sh
+
+check:
+	./scripts/check-all.sh
 
 clean:
 	rm -rf build out
