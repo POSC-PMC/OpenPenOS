@@ -14,7 +14,7 @@
 | 目录 | 独立 Git | `.gitmodules` 追踪 | 核心职责 |
 | :--- | :--- | :--- | :--- |
 | `.` | `POSC-PMC/OpenPenOS.git` | 根仓 | Linux 6.1 BSP (`boards/youdao-{x3s,p5}`)、`bootmenu/`、`drivers/`、`rootfs/build-debian-rootfs.sh`、`services/{openpen-aid,openpen-denial}`、`scripts/{check-contracts.sh,check-all.sh}`、`docs/re-archive/` |
-| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 11 套主机单测 |
+| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 12 套主机单测 |
 | `openfalcon-hub/` | `POSC-PMC/openfalcon-hub.git` | 否 | Rust 守护/工具 (`crates/{of-agent,of-ctl,of-relay,of-proto}`, ~21.4k LOC)、`bridge/ofbridge.c`、`miniapp/`、`scripts/publish-ota.sh` |
 | `openfalcon-sdk/` | `POSC-PMC/OpenFalcon-SDK.git` | 否 | TS/JS SDK (`packages/{types,sdk,ui,vite-plugin,cli}`, ~18.1k LOC)、`native/`、`flutter/`、`sim-runtime.js` |
 | `piliplus-openfalcon/` | `POSC-PMC/piliplus-openfalcon.git` | 否 | 第三方 Flutter 客户端移植 |
@@ -46,7 +46,7 @@
 | **Flutter / mpv 子引擎** | `openfalcon/src/flutter_subengine/main.cpp` (`L986` `initHeadlessEgl`, `L1357` `onGlRequestFbo`, `L1422` `onGlPresent`, `L1469` `onSoftwarePresent`, `L1801` `drainIpc`)；`openfalcon/src/runtime/subengine_host.cpp` (`L59` `start`, `L1209` `pollEvents`)；`openfalcon/src/media/{mpv_addon_runner.cpp,of_mpv_worker.c,gst_pipeline_underlay.cpp}` | `openfalcon/docs/ROCKCHIP_VPU_RGA_RE_AND_ACCEL.md` · `openfalcon-sdk/AGENTS.md` |
 | **JSAPI 新增 / 排障** | `openfalcon/src/jsapi/system_jsapis.cpp` (`L259` `global`, `L1001` `systemInfo`, `L1107` `volume`, `L1589` `wifi`/`bluetooth`, `L1873` `pm`/`$am`, `L2946` `ocr`/`asr`/`ai`, `L5022` Clipboard/IME/Dev)；`jsapi_fs_storage.cpp` (`L44`/`L639`/`L760`)；`jsapi_crypto_zip_sqlite.cpp` (`L43`/`L679`/`L777`)；`jsapi_http_ws.cpp` (`L44`/`L1548`) | [CODE_MAP.md](openfalcon/docs/CODE_MAP.md) 第 2 节 · `/mod-diag` · `/trace` |
 | **跨机型 Profile / OTA** | `openfalcon/profiles/*.json`；`openfalcon/src/platform/device_profile.cpp` (`L127` `applyStockCfgJson`, `L371` `applyDeviceProfileJsonText`, `L789` `exportEffectiveProfileDiagJson`)；`openfalcon-hub/scripts/publish-ota.sh` (`L126–L218`, `L303+`)；`openfalcon-sdk/packages/cli/src/presets.ts` | `profile_matrix_test` · `./scripts/check-contracts.sh` · `miniapp_cli profile-diag` |
-| **构建工具链 / 单测** | `openfalcon/Makefile` · `openfalcon/CMakeLists.txt` (`L55–L205` sysroot/libc, `L308–L328` subengine, `L751–L901` 11 套单测)；`scripts/setup-{r3,x5,x7p}-sdk.sh`；`openfalcon/tools/build-{addon-mpv,compat32,compat-flutter}.sh` | `make check` · `make -C openfalcon check` · `python3 scripts/gen-code-map.py --check` |
+| **构建工具链 / 单测** | `openfalcon/Makefile` · `openfalcon/CMakeLists.txt` (`L55–L205` sysroot/libc, `L308–L328` subengine, `L751–L918` 12 套单测)；`scripts/setup-{r3,x5,x7p}-sdk.sh`；`openfalcon/tools/build-{addon-mpv,compat32,compat-flutter}.sh` | `make check` · `make -C openfalcon check` · `python3 scripts/gen-code-map.py --check` |
 
 ---
 
@@ -106,6 +106,7 @@
 - `src/platform/stock_ocr_voice.cpp` (**1,267 LOC**) & `stock_platform.cpp` (**669 LOC**) & `stock_integration_test.cpp` (**297 LOC**)：原厂 OCR/语音 Hook（支持 `OPENFALCON_STOCK_ASR_APP_KEY`/`SECRET` 覆盖）、统一 `DeviceHalHub` 屏幕/握持手势集成与 Phase 5 单测
 - `src/platform/sidecar_registry.{h,cpp}` (**97 / 609 LOC**)：统一 Addon/Worker/GPU-runtime 发现（`addons/<id>` 规范布局 + 顶层兼容回退）、`addon.json` 解析与 `StockSidecar` 分级驻留阈值计算
 - `src/platform/{vfs_storage,app_manifest,runtime_capabilities,shell_prefs,edge_gesture}.cpp` (**292 / 201 / 250 / 194 / 163 LOC**)：VFS 沙箱、清单缓存、能力矩阵、Shell 偏好、边缘手势
+- `include/openfalcon/{dom_style_fastpath.h,dirty_region.h}` & `third_party/stb/stb_rect_pack.h`：Phase 7 动画快车道、零依赖脏矩形/局部旋转与分页字形图集（由 `render_pipeline_test` 覆盖）
 
 ### `openfalcon-hub/` 关键入口
 - `crates/of-agent/src/{switcher.rs,updater.rs,recon.rs,remote.rs,storage.rs,guardrail_prefs.rs,desktop_prefs.rs}`
@@ -142,14 +143,14 @@
 ## 7. 本地构建、诊断与统一回归门禁
 
 ```bash
-# 一键全量门禁（契约校验 + OpenFalcon Host 11 套 C++ 单测 + openfalcon-hub Rust 单测）
+# 一键全量门禁（契约校验 + OpenFalcon Host 12 套 C++ 单测 + openfalcon-hub Rust 单测）
 make check                    # 等价于 ./scripts/check-all.sh
 
 # 校验 / 刷新自动生成的符号行号速查表（修改大文件后执行）
 python3 scripts/gen-code-map.py --check
 python3 scripts/gen-code-map.py
 
-# 仅跑 OpenFalcon Host 单测（11 套）
+# 仅跑 OpenFalcon Host 单测（12 套）
 make -C openfalcon check
 
 # 仅跑静态契约门禁（双仓共享文件、Board Profile 符号链接、12 份 JSON 与 OTA 路由校验）
