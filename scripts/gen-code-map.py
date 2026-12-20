@@ -222,10 +222,22 @@ def render_map():
             (None, r"^(?:bool|void|int64_t)\s+KmsDisplayBackend::(?:init|initDrm|initFbdev|initTouch|setScreenPower|blitCanvasToTarget|renderAndPresent|drainTslibEvents|drainEvdevEvents|captureRawFramebufferPng|exportDisplayDiagJson)\("),
         ]),
         ("src/layout/flexbox.cpp", [
-            (None, r"^(?:CssLength|ColorRGBA|void|const\s+char\s*\*)\s+(?:parseCssLength|parseCssColor|applyStyleProp|measureIntrinsic|layoutSubtree|defaultUiFontFamily|computeFlexLayout)\("),
+            (None, r"^(?:void|const\s+char\s*\*)\s+(?:measureIntrinsic|layoutSubtree|defaultUiFontFamily|computeFlexLayout)\("),
+        ]),
+        ("src/layout/css_parser.cpp", [
+            (None, r"^(?:CssLength|ColorRGBA|void)\s+(?:parseCssLength|parseCssColor|applyStyleProp)\("),
+        ]),
+        ("src/layout/text_breaker.cpp", [
+            (None, r"^(?:double|std::vector<size_t>|WrappedTextResult)\s+(?:measureCachedTextAdvance|computeUax14BreakOffsets|wrapPlainText)\("),
         ]),
         ("src/dom/dom_bindings.cpp", [
-            (None, r"^(?:JSValue|static\s+JSValue|static\s+bool|void)\s+(?:js_of_set_text|js_of_apply_cached_style|sameLayoutStyle|js_of_apply_style_batch|execCanvasOp|js_of_canvas_batch|js_of_canvas_put_image_data|js_of_video_cmd|DomBridge::attachContext|DomBridge::storeCachedStyle|DomBridge::applyCachedStyle|DomBridge::handleTouch)\("),
+            (None, r"^(?:JSValue|static\s+JSValue|static\s+bool|void)\s+(?:js_of_set_text|js_of_apply_cached_style|sameLayoutStyle|js_of_apply_style_batch|js_of_video_cmd|DomBridge::attachContext|DomBridge::storeCachedStyle|DomBridge::applyCachedStyle)\("),
+        ]),
+        ("src/dom/dom_canvas2d.cpp", [
+            (None, r"^(?:JSValue|void)\s+(?:execCanvasOp|js_of_canvas_cmd|js_of_canvas_batch|js_of_image_probe|js_of_canvas_get_image_data|js_of_canvas_put_image_data)\("),
+        ]),
+        ("src/dom/dom_input_events.cpp", [
+            (None, r"^(?:bool|int64_t|void|DomNode\s*\*)\s+(?:computeNodeScreenRect|DomBridge::(?:hitTest|hitTestTouchAdjusted|tickAnimations|onTouch|dispatchNavigateBack))\("),
         ]),
         ("src/flutter_subengine/main.cpp", [
             (None, r"^    (?:bool|void|int|uint32_t)\s+(?:run|initHeadlessEgl|onGlRequestFbo|onGlPresent|onSoftwarePresent|onPlatformMessage|handleTouch|drainIpc|eventLoop|cleanup)\("),
