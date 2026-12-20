@@ -1,7 +1,9 @@
 # OpenPenOS / OpenFalcon Agent 协作速查指南
 
 > **用途**：供新启动的 Agent 在 **15 秒内**建立全局心智模型，禁止一上来全盘 `find`/`grep` 或整文件通读万行巨石代码。  
-> **深度复盘与重构规划**：见 [openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md](openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md)。
+> **深度复盘与重构规划**：见 [openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md](openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md) 与 Phase 6 后复盘/渲染路线图 [openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md](openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md)。  
+> **自动生成符号与行号速查**：见 [openfalcon/docs/CODE_MAP.md](openfalcon/docs/CODE_MAP.md)（修改大文件后执行 `python3 scripts/gen-code-map.py` 刷新，`--check` 校验过期）。  
+> **子仓速查指南**：[openfalcon/AGENTS.md](openfalcon/AGENTS.md) · [openfalcon-hub/AGENTS.md](openfalcon-hub/AGENTS.md) · [openfalcon-sdk/AGENTS.md](openfalcon-sdk/AGENTS.md)。
 
 ---
 
@@ -33,7 +35,22 @@
 
 ---
 
-## 3. 重构后模块与巨石文件行号速查表（直接 `StartLine`/`EndLine` 定点读，禁止全读）
+## 3. 常见任务 → 首读文件与精确行号（零 `grep` 直达表）
+
+| 高频任务 | 首读文件与精确行号 | 补充文档 / 诊断命令 |
+| :--- | :--- | :--- |
+| **显示 / 弹幕掉帧** | `openfalcon/src/renderer/wl_gles_renderer.cpp` (`L751` `resolveTextTex`, `L1123` `flushBatch`, `L1593` `paintNodeGl`, `L2260` `renderAndPresent`)；`wl_cairo_window.cpp` (`L3298` `paintNode`, `L4919` `renderAndPresent`)；`kms_display.cpp` (`L648` `blitCanvasToTarget`, `L880` `renderAndPresent`)；`dom_bindings.cpp` (`L985` `js_of_apply_style_batch`, `L2921` `storeCachedStyle`) | [POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md](openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md) · [display-rendering-weston-and-greenui-re.md](docs/re-archive/display-rendering-weston-and-greenui-re.md) · `/displayDiag` |
+| **触控偏移 / 去重** | `openfalcon/src/renderer/wl_cairo_window.cpp` (`L1540` `initWaylandEvdevFallback`, `L1661` `drainWaylandEvdevEvents`, `L5296` `exportTouchDiagJson`)；`kms_display.cpp` (`L421` `initTouch`, `L1037` `drainTslibEvents`, `L1118` `drainEvdevEvents`) | `touch_filter_test` · `/touchDiag` · `/touchMode` |
+| **物理按键 / 息屏 / 背光** | `openfalcon/src/hal/hal_input_keys.cpp` · `hal_key_policy.h` · `hal_display_power.cpp`；`openfalcon/src/runtime/power_manager.cpp`；`openfalcon/src/runtime/main.cpp` (`L5264` `device.setBrightness`, `L5781` `device.setBrightnessPercent`) | `openfalcon/docs/device-sleep-prevention.md` · `display_power_test` · `hal_input_audio_test` |
+| **原厂 Sidecar / Hook** | `openfalcon/src/stock_sidecar/stock_sidecar_preload.cpp` · `sidecar_wayland_server.cpp` · `sidecar_virtual_drm_fb.cpp` · `sidecar_stock_hooks.cpp`；`openfalcon/src/runtime/stock_sidecar_coordinator.cpp`；`main.cpp` (`L7261` `/stock-diag`, `L7275` `/sidecar-diag`, `L9779` `hibernateStockSidecar`) | `openfalcon/docs/STOCK_SIDECAR_RE_AND_ADAPTATION.md` · `sidecar_lifecycle_test` · `miniapp_cli sidecar-diag` |
+| **Flutter / mpv 子引擎** | `openfalcon/src/flutter_subengine/main.cpp` (`L986` `initHeadlessEgl`, `L1357` `onGlRequestFbo`, `L1422` `onGlPresent`, `L1469` `onSoftwarePresent`, `L1801` `drainIpc`)；`openfalcon/src/runtime/subengine_host.cpp` (`L59` `start`, `L1209` `pollEvents`)；`openfalcon/src/media/{mpv_addon_runner.cpp,of_mpv_worker.c,gst_pipeline_underlay.cpp}` | `openfalcon/docs/ROCKCHIP_VPU_RGA_RE_AND_ACCEL.md` · `openfalcon-sdk/AGENTS.md` |
+| **JSAPI 新增 / 排障** | `openfalcon/src/jsapi/system_jsapis.cpp` (`L259` `global`, `L1001` `systemInfo`, `L1107` `volume`, `L1589` `wifi`/`bluetooth`, `L1873` `pm`/`$am`, `L2946` `ocr`/`asr`/`ai`, `L5022` Clipboard/IME/Dev)；`jsapi_fs_storage.cpp` (`L44`/`L639`/`L760`)；`jsapi_crypto_zip_sqlite.cpp` (`L43`/`L679`/`L777`)；`jsapi_http_ws.cpp` (`L44`/`L1548`) | [CODE_MAP.md](openfalcon/docs/CODE_MAP.md) 第 2 节 · `/mod-diag` · `/trace` |
+| **跨机型 Profile / OTA** | `openfalcon/profiles/*.json`；`openfalcon/src/platform/device_profile.cpp` (`L127` `applyStockCfgJson`, `L371` `applyDeviceProfileJsonText`, `L789` `exportEffectiveProfileDiagJson`)；`openfalcon-hub/scripts/publish-ota.sh` (`L126–L218`, `L303+`)；`openfalcon-sdk/packages/cli/src/presets.ts` | `profile_matrix_test` · `./scripts/check-contracts.sh` · `miniapp_cli profile-diag` |
+| **构建工具链 / 单测** | `openfalcon/Makefile` · `openfalcon/CMakeLists.txt` (`L55–L205` sysroot/libc, `L308–L328` subengine, `L751–L901` 11 套单测)；`scripts/setup-{r3,x5,x7p}-sdk.sh`；`openfalcon/tools/build-{addon-mpv,compat32,compat-flutter}.sh` | `make check` · `make -C openfalcon check` · `python3 scripts/gen-code-map.py --check` |
+
+---
+
+## 4. 重构后模块与巨石文件行号速查表（直接 `StartLine`/`EndLine` 定点读，禁止全读）
 
 ### `openfalcon/src/runtime/`、`src/media/`、`src/hal/`（主运行时、护栏、VHAL 与 HAL）
 - `crash_diagnostics.{h,cpp}` (**520 LOC**)：`CrashBreadcrumbs` (`.h:11`) / `CrashSink` (`.cpp:222`)
@@ -77,13 +94,13 @@
 ### `openfalcon/src/dom/`
 - `jsfm_pre_vue.js` (**2,115 LOC**) & `jsfm_post_vue.js` (**2,443 LOC**)：独立 JS 引导源码（由 `tools/gen_jsfm_header.py` 构建期生成头文件，取代原 `jsfm_bootstrap.h`）
 - `dom_video.cpp` (**1,641 LOC**)：`<video>` 外部解码 worker（FFmpeg / mpv / gst）
-- `dom_bindings.cpp` (**5,330 LOC**，原 6,917 LOC)：DOM 树变更与 Canvas 2D 批处理
+- `dom_bindings.cpp` (**5,331 LOC**，原 6,917 LOC)：DOM 树变更与 Canvas 2D 批处理
 
 ### `openfalcon/src/renderer/` & `openfalcon/src/platform/`
 - `src/platform/self_weston_supervisor.{h,cpp}` (**549 LOC**)：`loadKernelModuleFile` (`L86`, `SYS_finit_module`)、`killStaleSelfWestonProcesses` (`L108`) 与 RK3562 自管 Weston 启动
-- `src/renderer/wl_cairo_window.cpp` (**5,244 LOC**，原 5,720 LOC)：`WlCairoWindow::init` (`L1845`)、`renderAndPresent` (`L4880`)
-- `src/platform/runtime_env.cpp` (**131 LOC**) + `include/openfalcon/runtime_env.h`：`RuntimeEnvConfig` 环境变量统一收口
-- `src/platform/device_profile.cpp` (**1,164 LOC**，原 1,985 LOC)：`applyStockCfgJson` (`L127`)、`inferModelFromSkuAndScreenWithDt` (`L222`)、`applyDeviceProfileJsonText` (`L371`)、`exportEffectiveProfileDiagJson` (`L789`)、`evaluatePlatformProfileForTest` (`L1097`)、`detectPlatformProfile` (`L1112`)
+- `src/renderer/wl_cairo_window.cpp` (**5,324 LOC**，原 5,720 LOC)：`WlCairoWindow::init` (`L1849`)、`paintNode` (`L3298`)、`renderAndPresent` (`L4919`)
+- `src/platform/runtime_env.cpp` (**133 LOC**) + `include/openfalcon/runtime_env.h`：`RuntimeEnvConfig` 环境变量统一收口
+- `src/platform/device_profile.cpp` (**1,182 LOC**，原 1,985 LOC)：`applyStockCfgJson` (`L127`)、`inferModelFromSkuAndScreenWithDt` (`L222`)、`applyDeviceProfileJsonText` (`L371`)、`exportEffectiveProfileDiagJson` (`L789`)、`evaluatePlatformProfileForTest` (`L1097`)、`detectPlatformProfile` (`L1112`)
 - `src/platform/sys_config_store.cpp` (**351 LOC**)：从 `include/openfalcon/device_identity.h` (**94 LOC**) 下沉的文件 I/O 与 `/dev/vendor_storage` `ioctl`
 - `src/platform/{elf_got_patcher,mini_json,stock_dal_symbols}.cpp` (**261 / 423 / 329 LOC**，头文件 `41 / 55 / 55 LOC`)：零 QuickJS/JQuick 依赖的共享 GOT/PLT 补丁器、RFC 8259 JSON 解析器与原厂 DAL 符号/守卫页（`PROT_NONE`）层
 - `src/platform/stock_ocr_voice.cpp` (**1,267 LOC**) & `stock_platform.cpp` (**669 LOC**) & `stock_integration_test.cpp` (**297 LOC**)：原厂 OCR/语音 Hook（支持 `OPENFALCON_STOCK_ASR_APP_KEY`/`SECRET` 覆盖）、统一 `DeviceHalHub` 屏幕/握持手势集成与 Phase 5 单测
@@ -96,7 +113,7 @@
 
 ---
 
-## 4. 跨机型修改 7 条铁律
+## 5. 跨机型修改 7 条铁律
 
 1. **共包校验**：改 `x7p-stock` 必须同时推演 **自管 Weston DRM（X7/X7P-Std/Y02-1）** 与 **原厂 Weston 直连（X6P-RK3562/P6）**；改 `p5-stock` 必须兼顾 **glibc 2.29（P5/X3S）** 与 **glibc 2.27（X3）**。
 2. **X6 Pro 同名双平台**：涉及“X6 Pro”先确认 SoC——`melon_platform` = 32 位 CV1826 (`x5-stock`)；`melon_pro_platform` = 64 位 RK3562 (`x7p-stock`)。
@@ -108,25 +125,29 @@
 
 ---
 
-## 5. IDA Pro 9.3 逆向工作流（先查缓存再跑分析）
+## 6. IDA Pro 9.3 逆向工作流（先查缓存再跑分析）
 
 - **工具路径**：`/home/xiaoheng/ida-pro-9.3/`（`idat` 无头命令行 / `idalib/python` API）。
-- **硬规则**：启动 IDA 前**先查 [docs/re-archive/README.md](docs/re-archive/README.md)、`ls build/ida-cache/`（已有 20 个预分析 `.i64`，453 MB）与 `build/re-dumps/`**；严禁将原厂二进制、`.i64` 或大段反编译 dump 提交进 Git。
+- **硬规则**：启动 IDA 前**先查 [docs/re-archive/README.md](docs/re-archive/README.md)、`ls build/ida-cache/`（已有 22 个预分析 `.i64`，461 MB）与 `build/re-dumps/`**；严禁将原厂二进制、`.i64` 或大段反编译 dump 提交进 Git。
 - **2 秒增量查询现有 `.i64` 模板**：
   ```bash
   TVHEADLESS=1 /home/xiaoheng/ida-pro-9.3/idat -A \
     -S"docs/re-archive/scripts/ida_dump_x7p_gpu.py build/re-dumps/out.txt" \
     build/ida-cache/<target>.i64
   ```
-  > 只读查询脚本结尾应调用 `idaapi.set_database_flag(idaapi.DBFL_KILL)` 与 `idc.qexit(0)`，避免写回损坏缓存或挂起不退出。
+  > 显示/Weston/greenui 管线只读脚本：`docs/re-archive/scripts/ida_dump_display_pipeline.py`。只读查询脚本结尾应调用 `idaapi.set_database_flag(idaapi.DBFL_KILL)` 与 `idc.qexit(0)`，避免写回损坏缓存或挂起不退出。
 
 ---
 
-## 6. 本地构建、诊断与统一回归门禁
+## 7. 本地构建、诊断与统一回归门禁
 
 ```bash
 # 一键全量门禁（契约校验 + OpenFalcon Host 11 套 C++ 单测 + openfalcon-hub Rust 单测）
 make check                    # 等价于 ./scripts/check-all.sh
+
+# 校验 / 刷新自动生成的符号行号速查表（修改大文件后执行）
+python3 scripts/gen-code-map.py --check
+python3 scripts/gen-code-map.py
 
 # 仅跑 OpenFalcon Host 单测（11 套）
 make -C openfalcon check
