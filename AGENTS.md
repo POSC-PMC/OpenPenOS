@@ -12,7 +12,7 @@
 | 目录 | 独立 Git | `.gitmodules` 追踪 | 核心职责 |
 | :--- | :--- | :--- | :--- |
 | `.` | `POSC-PMC/OpenPenOS.git` | 根仓 | Linux 6.1 BSP (`boards/youdao-{x3s,p5}`)、`bootmenu/`、`drivers/`、`rootfs/build-debian-rootfs.sh`、`services/{openpen-aid,openpen-denial}`、`scripts/{check-contracts.sh,check-all.sh}`、`docs/re-archive/` |
-| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 10 套主机单测 |
+| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 11 套主机单测 |
 | `openfalcon-hub/` | `POSC-PMC/openfalcon-hub.git` | 否 | Rust 守护/工具 (`crates/{of-agent,of-ctl,of-relay,of-proto}`, ~21.4k LOC)、`bridge/ofbridge.c`、`miniapp/`、`scripts/publish-ota.sh` |
 | `openfalcon-sdk/` | `POSC-PMC/OpenFalcon-SDK.git` | 否 | TS/JS SDK (`packages/{types,sdk,ui,vite-plugin,cli}`, ~18.1k LOC)、`native/`、`flutter/`、`sim-runtime.js` |
 | `piliplus-openfalcon/` | `POSC-PMC/piliplus-openfalcon.git` | 否 | 第三方 Flutter 客户端移植 |
@@ -38,7 +38,10 @@
 ### `openfalcon/src/runtime/`、`src/media/`、`src/hal/`（主运行时、护栏、VHAL 与 HAL）
 - `crash_diagnostics.{h,cpp}` (**520 LOC**)：`CrashBreadcrumbs` (`.h:11`) / `CrashSink` (`.cpp:222`)
 - `elf_abi_probe.{h,cpp}` (**627 LOC**)：`HostAbiCaps` (`.h:10`) / `FailedPluginDiag` (`.h:16`) / `getHostAbiCaps()`
-- `subengine_host.{h,cpp}` (**439 LOC**)：`SubEngineCandidate` (`.h:56`) / `SubEngineHostController` (`.h:73`) / `subengine_ipc.h` (**302 LOC**，256KB 分片 IPC、`InjectTestOcr`/`SyncStockToggle`)
+- `subengine_host.{h,cpp}` (**175 / 1,376 LOC**)：`SubEngineCandidate` / `SubEngineHostController` / `subengine_ipc.h` (**302 LOC**，256KB 分片 IPC、`InjectTestOcr`/`SyncStockToggle`)
+- `app_plugin_inspector.{h,cpp}` (**60 / 627 LOC**)：单遍 `(workspaceDir, mtime)` 缓存扫描器（64KB 分块滑窗检测，替代 3 处重复全量扫描）
+- `stock_sidecar_coordinator.{h,cpp}` (**158 / 333 LOC**)：`StockSidecar` 生命周期状态机、分级内存驻留与 `openfalcon-sysui` 覆盖免疫协调器（支撑 `/sidecar-diag`）
+- `sidecar_lifecycle_test.cpp` (**272 LOC**)：分级驻留、覆盖免疫、`SidecarRegistry` 与 `AppPluginInspector` 跨块边界单测
 - `guardrail_rules.{h,cpp}` (**72 / 521 LOC**)：零 QuickJS/JQuick 依赖的共享安全规则引擎（主运行时 + `libof_stock_sidecar.so` + VHAL 三端合一；区分 `FsGuardSurface::JsOrPluginFs` 与 `SidecarPreload`）
 - `guardrail_policy.cpp` (**814 LOC**)：策略 JSON 持久化、`effectiveGuardrailModeForApp()` 多会话隔离、审计环与 `/guardrail`
 - `cmodule_inspector.cpp` (**878 LOC**)：QuickJS CModule 包装、Vue 响应式防护、`/mod-diag` 与 `/trace`
@@ -47,13 +50,13 @@
 - `vhal.cpp` (**1,959 LOC**) + `vhal_internal.h` (**23 LOC**) + `vhal_elf_patcher.cpp` (**189 LOC**，复用共享 `elf_got_patcher.{h,cpp}`，`PT_LOAD` 调用方归属与 `PT_GNU_RELRO` 恢复)
 - `src/hal/`：`device_hal.cpp` (**467 LOC**，`HalWindowBridge` 解耦渲染器，统一 grip-hand 回调)、`hal_display_power.cpp` (**599 LOC**)、`hal_audio_route.cpp` (**785 LOC**，进程内 `AlsaDyn` + 有界非 Shell 探测)、`hal_connectivity.cpp` (**869 LOC**，`AF_BLUETOOTH` ioctl / `SIOCGIFADDR` / `wpa_supplicant` UNIX socket、可 join 异步扫描队列与 Buildroot DHCP 回退)、`hal_input_keys.cpp` (**301 LOC**)、`hal_key_policy.h` (**181 LOC**)、`display_power_test.cpp`、`hal_input_audio_test.cpp` (**225 LOC**)
 - `guardrail_rules_test.cpp` (**255 LOC**)：三端规则对齐、多会话隔离与 VHAL PC 归属单测
-- `main.cpp` (**10,416 LOC**，原 13,198 LOC)：**`class RuntimeHost`** (`L89–L10098`) 关键方法锚点（新增 `/stock-diag`、原厂 `asr`/`ocr`/`ai` 桥接与统一 `system.getSnapshot`）：
-  - `L912`: `dispatchPackageBridgeEventToSessions` / `L1381`: `setShellModeOnMain`
-  - `L1838`: `launchApp` / `L2754`: `runLoop`
-  - `L3568`: `makeSessionHooks` / `L4557`: `startAppServiceByKey`
-  - `L6452`: `pruneBackgroundSessions` / `L7071`: `handleControlCommand` (`L7166` `/profile-diag` HTTP 调试服务)
-  - `L9132`: `handlePanelPullMove` / `L9304`: `renderOrCaptureScene` / `L9802`: `hibernateStockSidecar`
-  - `L10091`: `falcon_entry` / `L10265`: `main`
+- `main.cpp` (**10,215 LOC**，原 13,198 LOC)：**`class RuntimeHost`** (`L94–L10038`) 关键方法锚点（新增 `/stock-diag`、`/sidecar-diag`、原厂 `asr`/`ocr`/`ai` 桥接与统一 `system.getSnapshot`）：
+  - `L949`: `dispatchPackageBridgeEventToSessions` / `L1418`: `setShellModeOnMain`
+  - `L1870`: `launchApp` / `L2788`: `runLoop`
+  - `L3575`: `makeSessionHooks` / `L4573`: `startAppServiceByKey`
+  - `L6544`: `pruneBackgroundSessions` / `L7162`: `handleControlCommand` (`L7257` `/profile-diag`, `L7275` `/sidecar-diag`)
+  - `L9271`: `handlePanelPullMove` / `L9443`: `renderOrCaptureScene` / `L9779`: `hibernateStockSidecar`
+  - `L10038`: `falcon_entry` / `L10212`: `main`
 
 ### `openfalcon/src/jsapi/`（系统 JSAPI）
 - `jsapi_internal.h`：`JsApiHostContext` 与跨模块共享辅助声明
@@ -62,9 +65,14 @@
 - `jsapi_http_ws.cpp` (**2,356 LOC**)：`g_httpCancelMutex` (`L45`)、`HttpCurlApi` (`L105`)、`WsSessionState` (`L1656`)、`g_wsRegistryMtx` (`L1682`)
 - `system_jsapis.cpp` (**7,398 LOC**，原 12,038 LOC)：`wifi` 迁移至 `DeviceHalHub`、真实 `bluetooth`/`headSetInfo` 模块（替代 stub）、`asr`/`ocr`/`ai` 无 `ai.sock` 时桥接原厂 Hook、`ModSpec`、`registerAidEventListener`、`ServiceProxyEntry`
 
-### `openfalcon/src/stock_sidecar/`
+### `openfalcon/src/stock_sidecar/`（已拆为 5 个内聚模块 + polyfill，零 `JS_`/`JQuick` 未定义符号）
+- `sidecar_internal.h` (**377 LOC**)：跨模块共享状态、可见性收口与函数声明
+- `stock_sidecar_preload.cpp` (**1,583 LOC**，原 7,237 LOC)：构造/析构、IPC 调度、护栏策略（共享 `guardrail_rules`）与合成器入口
+- `sidecar_wayland_server.cpp` (**858 LOC**)：无头嵌入式 Wayland 合成器（`wl_shell` + `xdg_wm_base` + 触摸注入）
+- `sidecar_virtual_drm_fb.cpp` (**1,831 LOC**)：虚拟 DRM / FBDEV / Evdev 后端与帧呈现
+- `sidecar_posix_hooks.cpp` (**604 LOC**)：`LD_PRELOAD` POSIX/libc 拦截（文件/目录/命令/stat/ioctl）
+- `sidecar_stock_hooks.cpp` (**407 LOC**)：原厂 `libfalcon.so` / `YDALAPI` / `greenui` 符号 Hook（`mini_json`/`stock_dal_symbols`）
 - `sidecar_qjs_polyfills.{h,cpp}` (**1,626 LOC**)：老版原厂 `libfalcon.so` QuickJS polyfill (`fs`/`path`/`storage`/`util`)
-- `stock_sidecar_preload.cpp` (**5,457 LOC**，原 7,237 LOC)：接入共享 `guardrail_rules.{h,cpp}`、`elf_got_patcher`/`mini_json`/`stock_dal_symbols` 与 256KB 分片 IPC（零 `JS_`/`JQuick` 未定义符号）
 
 ### `openfalcon/src/dom/`
 - `jsfm_pre_vue.js` (**2,115 LOC**) & `jsfm_post_vue.js` (**2,443 LOC**)：独立 JS 引导源码（由 `tools/gen_jsfm_header.py` 构建期生成头文件，取代原 `jsfm_bootstrap.h`）
@@ -79,6 +87,7 @@
 - `src/platform/sys_config_store.cpp` (**351 LOC**)：从 `include/openfalcon/device_identity.h` (**94 LOC**) 下沉的文件 I/O 与 `/dev/vendor_storage` `ioctl`
 - `src/platform/{elf_got_patcher,mini_json,stock_dal_symbols}.cpp` (**261 / 423 / 329 LOC**，头文件 `41 / 55 / 55 LOC`)：零 QuickJS/JQuick 依赖的共享 GOT/PLT 补丁器、RFC 8259 JSON 解析器与原厂 DAL 符号/守卫页（`PROT_NONE`）层
 - `src/platform/stock_ocr_voice.cpp` (**1,267 LOC**) & `stock_platform.cpp` (**669 LOC**) & `stock_integration_test.cpp` (**297 LOC**)：原厂 OCR/语音 Hook（支持 `OPENFALCON_STOCK_ASR_APP_KEY`/`SECRET` 覆盖）、统一 `DeviceHalHub` 屏幕/握持手势集成与 Phase 5 单测
+- `src/platform/sidecar_registry.{h,cpp}` (**97 / 609 LOC**)：统一 Addon/Worker/GPU-runtime 发现（`addons/<id>` 规范布局 + 顶层兼容回退）、`addon.json` 解析与 `StockSidecar` 分级驻留阈值计算
 - `src/platform/{vfs_storage,app_manifest,runtime_capabilities,shell_prefs,edge_gesture}.cpp` (**292 / 201 / 250 / 194 / 163 LOC**)：VFS 沙箱、清单缓存、能力矩阵、Shell 偏好、边缘手势
 
 ### `openfalcon-hub/` 关键入口
@@ -116,10 +125,10 @@
 ## 6. 本地构建、诊断与统一回归门禁
 
 ```bash
-# 一键全量门禁（契约校验 + OpenFalcon Host 10 套 C++ 单测 + openfalcon-hub Rust 单测）
+# 一键全量门禁（契约校验 + OpenFalcon Host 11 套 C++ 单测 + openfalcon-hub Rust 单测）
 make check                    # 等价于 ./scripts/check-all.sh
 
-# 仅跑 OpenFalcon Host 单测（10 套）
+# 仅跑 OpenFalcon Host 单测（11 套）
 make -C openfalcon check
 
 # 仅跑静态契约门禁（双仓共享文件、Board Profile 符号链接、12 份 JSON 与 OTA 路由校验）
@@ -128,6 +137,7 @@ make -C openfalcon check
 # 真机/本地诊断当前生效配置、能力枚举、来源溯源与环境变量
 miniapp_cli profile-diag      # 对应运行时 HTTP 调试端点 /profile-diag
 miniapp_cli stock-diag        # 对应运行时 HTTP 调试端点 /stock-diag（DAL 符号与 OCR/语音状态）
+miniapp_cli sidecar-diag      # 对应运行时 HTTP 调试端点 /sidecar-diag（Sidecar 驻留、插件缓存与 addons 状态）
 
 # 交叉编译原厂目标（在 openfalcon/ 内执行）
 make -C openfalcon p5-stock -j$(nproc)   # P5 / X3S / X3
