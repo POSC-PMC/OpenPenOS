@@ -39,8 +39,8 @@
 
 | 高频任务 | 首读文件与精确行号 | 补充文档 / 诊断命令 |
 | :--- | :--- | :--- |
-| **显示 / 弹幕掉帧** | `openfalcon/src/renderer/display_list.cpp` (`L887` `roundedContainerNeedsChildClip`, `L1008` `recordDomDisplayList`)；`wl_gles_renderer.cpp` (`L1128` `resolveTextTex`, `L1521` `flushBatch`, `L1877` `replayDisplayList`, `L2249` `renderTargetPass`)；`wl_cairo_window.cpp` (`L1648` `replayDisplayList`, `L2136` `paintNode`, `L2353` `renderAndPresent`)；`kms_display.cpp` (`L660` `blitCanvasToTarget`, `L898` `renderAndPresent`) | [POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md](openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md) · [display-rendering-weston-and-greenui-re.md](docs/re-archive/display-rendering-weston-and-greenui-re.md) · `/displayDiag` |
-| **触控偏移 / 去重** | `openfalcon/include/openfalcon/evdev_touch_tracker.h`（共享 5 槽位 MT-B + `yd_hal_tap` 去重 + 坐标映射）；`openfalcon/src/renderer/wl_cairo_window.cpp` (`L827` `initWaylandEvdevFallback`, `L871` `drainWaylandEvdevEvents`, `L2869` `exportTouchDiagJson`)；`kms_display.cpp` (`L421` `initTouch`, `L1118` `drainTslibEvents`, `L1199` `drainEvdevEvents`) | `touch_filter_test` · `/touchDiag` · `/touchMode` |
+| **显示 / 弹幕掉帧** | `openfalcon/src/renderer/display_list.cpp` (`L887` `roundedContainerNeedsChildClip`, `L1008` `recordDomDisplayList`)；`wl_gles_renderer.cpp` (`L1169` `resolveTextTex`, `L1454` `resolveCanvasTex`, `L1531` `flushBatch`, `L1887` `replayDisplayList`, `L2259` `renderTargetPass`)；`wl_cairo_window.cpp` (`L1649` `replayDisplayList`, `L2076` `paintNode`, `L2293` `renderAndPresent`)；`src/layout/text_breaker.cpp` (`libunibreak` UAX #14 + 缓存)；`kms_display.cpp` (`L660` `blitCanvasToTarget`, `L898` `renderAndPresent`) | [POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md](openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md) · [display-rendering-weston-and-greenui-re.md](docs/re-archive/display-rendering-weston-and-greenui-re.md) · `/displayDiag` |
+| **触控偏移 / 去重** | `openfalcon/include/openfalcon/evdev_touch_tracker.h`（共享 5 槽位 MT-B + `yd_hal_tap` 去重 + 坐标映射）；`openfalcon/src/renderer/wl_cairo_window.cpp` (`L828` `initWaylandEvdevFallback`, `L872` `drainWaylandEvdevEvents`, `L2809` `exportTouchDiagJson`)；`kms_display.cpp` (`L421` `initTouch`, `L1118` `drainTslibEvents`, `L1199` `drainEvdevEvents`)；`src/dom/dom_input_events.cpp` (`L1365` `onTouch`) | `touch_filter_test` · `/touchDiag` · `/touchMode` |
 | **物理按键 / 息屏 / 背光** | `openfalcon/src/hal/hal_input_keys.cpp` · `hal_key_policy.h` · `hal_display_power.cpp`；`openfalcon/src/runtime/power_manager.cpp`；`openfalcon/src/runtime/subengine_rpc_router.cpp` (`L183` `device.setBrightness`, `L700` `device.setBrightnessPercent`) | `openfalcon/docs/device-sleep-prevention.md` · `display_power_test` · `hal_input_audio_test` |
 | **原厂 Sidecar / Hook** | `openfalcon/src/stock_sidecar/stock_sidecar_preload.cpp` · `sidecar_wayland_server.cpp` · `sidecar_virtual_drm_fb.cpp` · `sidecar_stock_hooks.cpp`；`openfalcon/src/runtime/stock_sidecar_coordinator.cpp`；`debug_http_server.cpp` (`L204` `/stock-diag`, `L218` `/sidecar-diag`)；`session_manager.cpp` (`L4338` `hibernateStockSidecar`) | `openfalcon/docs/STOCK_SIDECAR_RE_AND_ADAPTATION.md` · `sidecar_lifecycle_test` · `miniapp_cli sidecar-diag` |
 | **Flutter / mpv 子引擎** | `openfalcon/src/flutter_subengine/main.cpp` (DMA-BUF 4 槽位环 + `EGL_KHR_fence_sync` + `GL_EXT_read_format_bgra`/NEON 回退)；`openfalcon/src/runtime/subengine_host.cpp` (`SCM_RIGHTS` FD 传输)；`openfalcon/src/media/{mpv_addon_runner.cpp,of_mpv_worker.c,openfalcon_mpv_bridge.c,gst_pipeline_underlay.cpp}` | `openfalcon/docs/ROCKCHIP_VPU_RGA_RE_AND_ACCEL.md` · `openfalcon-sdk/AGENTS.md` |
@@ -91,29 +91,32 @@
 - `sidecar_wayland_server.cpp` (**858 LOC**)：无头嵌入式 Wayland 合成器（`wl_shell` + `xdg_wm_base` + 触摸注入）
 - `sidecar_virtual_drm_fb.cpp` (**1,831 LOC**)：虚拟 DRM / FBDEV / Evdev 后端与帧呈现
 - `sidecar_posix_hooks.cpp` (**604 LOC**)：`LD_PRELOAD` POSIX/libc 拦截（文件/目录/命令/stat/ioctl）
-- `sidecar_stock_hooks.cpp` (**407 LOC**)：原厂 `libfalcon.so` / `YDALAPI` / `greenui` 符号 Hook（`mini_json`/`stock_dal_symbols`）
+- `sidecar_stock_hooks.cpp` (**369 LOC**)：原厂 `libfalcon.so` / `YDALAPI` / `greenui` 符号 Hook（`mini_json` / `yyjson` / `stock_dal_symbols`）
 - `sidecar_qjs_polyfills.{h,cpp}` (**1,626 LOC**)：老版原厂 `libfalcon.so` QuickJS polyfill (`fs`/`path`/`storage`/`util`)
 
-### `openfalcon/src/dom/`
-- `jsfm_pre_vue.js` (**2,115 LOC**) & `jsfm_post_vue.js` (**2,443 LOC**)：独立 JS 引导源码（由 `tools/gen_jsfm_header.py` 构建期生成头文件，取代原 `jsfm_bootstrap.h`）
-- `dom_video.cpp` (**1,641 LOC**)：`<video>` 外部解码 worker（FFmpeg / mpv / gst）
-- `dom_bindings.cpp` (**5,331 LOC**，原 6,917 LOC)：DOM 树变更与 Canvas 2D 批处理
+### `openfalcon/src/dom/` & `openfalcon/src/layout/`（Phase 10 拆分与三方库收敛）
+- `jsfm_pre_vue.js` (**2,136 LOC**) & `jsfm_post_vue.js` (**2,443 LOC**)：独立 JS 引导源码（由 `tools/gen_jsfm_header.py` 构建期生成头文件，取代原 `jsfm_bootstrap.h`）
+- `dom_video.cpp` (**1,642 LOC**)：`<video>` 外部解码 worker（FFmpeg / mpv / gst）
+- `dom_bindings.cpp` (**2,601 LOC**，原 5,299 LOC) + `dom_internal.h` (**22 LOC**)：QuickJS 引导、DOM 树/样式变更、KV 与诊断
+- `dom_canvas2d.cpp` (**594 LOC**)：Canvas 2D FNV-1a opcode 分发 + 设备空间脏子矩形追踪（配合 `resolveCanvasTex` 局部 `glTexSubImage2D` 上传）
+- `dom_input_events.cpp` (**2,282 LOC**)：命中测试、`tickAnimations` (`L1085`)、`onTouch` (`L1365`) 与按键/生命周期派发
+- `flexbox.cpp` (**1,012 LOC**，原 2,202 LOC) + `css_parser.cpp` (**1,339 LOC**，栈归一化 + 编译期去冲突 FNV-1a `switch` 分发) + `text_breaker.{h,cpp}` (**49 / 401 LOC**，`libunibreak 6.1` UAX #14 + 词元/段落缓存) + `richtext.cpp` (**1,504 LOC**)
 
 ### `openfalcon/src/renderer/` & `openfalcon/src/platform/`
 - `src/platform/self_weston_supervisor.{h,cpp}` (**549 LOC**)：`loadKernelModuleFile` (`L86`, `SYS_finit_module`)、`killStaleSelfWestonProcesses` (`L108`) 与 RK3562 自管 Weston 启动
 - `include/openfalcon/{evdev_touch_tracker.h,display_list.h}` & `src/renderer/display_list.cpp` (**1,019 LOC**)：Phase 9 统一 5 槽位 `evdev` 多点触控状态机与后端无关 `DisplayList` 录制层
-- `src/renderer/wl_cairo_window.cpp` (**2,897 LOC**，原 5,530 LOC)：`WlCairoWindow::init` (`L887`)、`replayDisplayList` (`L1648`)、`paintNode` (`L2136`)、`renderAndPresent` (`L2353`)
+- `src/renderer/wl_cairo_window.cpp` (**2,837 LOC**，原 5,530 LOC)：`WlCairoWindow::init` (`L888`)、`replayDisplayList` (`L1649`)、`paintNode` (`L2076`)、`renderAndPresent` (`L2293`)
 - `src/renderer/window_image_cache.cpp` (**1,395 LOC**) & `window_overlays.cpp` (**868 LOC**) & `wl_window_internal.h` (**23 LOC**)：图片解码/缓存与 Toast/HeadsUp/IME/PowerMenu/IntentChooser 系统覆盖层
-- `src/renderer/wl_gles_renderer.cpp` (**2,493 LOC**)：`replayDisplayList` (`L1877`)、`paintNodeGl` (`L2212`)、`renderTargetPass` (`L2249`)
+- `src/renderer/wl_gles_renderer.cpp` (**2,503 LOC**)：`resolveTextTex` (`L1169`)、`resolveCanvasTex` (`L1454`, 脏子矩形局部上传)、`flushBatch` (`L1531`)、`replayDisplayList` (`L1887`)、`paintNodeGl` (`L2222`)、`renderTargetPass` (`L2259`)
 - `src/renderer/kms_display.cpp` (**1,441 LOC**)：复用 `EvdevTouchTracker`、`renderAndPresent` (`L898`)、`drainEvdevEvents` (`L1199`)
 - `src/platform/runtime_env.cpp` (**133 LOC**) + `include/openfalcon/runtime_env.h`：`RuntimeEnvConfig` 环境变量统一收口
 - `src/platform/device_profile.cpp` (**1,182 LOC**，原 1,985 LOC)：`applyStockCfgJson` (`L127`)、`inferModelFromSkuAndScreenWithDt` (`L222`)、`applyDeviceProfileJsonText` (`L371`)、`exportEffectiveProfileDiagJson` (`L789`)、`evaluatePlatformProfileForTest` (`L1097`)、`detectPlatformProfile` (`L1112`)
 - `src/platform/sys_config_store.cpp` (**351 LOC**)：从 `include/openfalcon/device_identity.h` (**94 LOC**) 下沉的文件 I/O 与 `/dev/vendor_storage` `ioctl`
-- `src/platform/{elf_got_patcher,mini_json,stock_dal_symbols}.cpp` (**261 / 423 / 329 LOC**，头文件 `41 / 55 / 55 LOC`)：零 QuickJS/JQuick 依赖的共享 GOT/PLT 补丁器、RFC 8259 JSON 解析器与原厂 DAL 符号/守卫页（`PROT_NONE`）层
-- `src/platform/stock_ocr_voice.cpp` (**1,267 LOC**) & `stock_platform.cpp` (**669 LOC**) & `stock_integration_test.cpp` (**297 LOC**)：原厂 OCR/语音 Hook（支持 `OPENFALCON_STOCK_ASR_APP_KEY`/`SECRET` 覆盖）、统一 `DeviceHalHub` 屏幕/握持手势集成与 Phase 5 单测
+- `src/platform/{elf_got_patcher,mini_json,stock_dal_symbols}.cpp` (**261 / 219 / 329 LOC**，头文件 `41 / 55 / 55 LOC`)：零 QuickJS/JQuick 依赖的共享 GOT/PLT 补丁器、基于 `third_party/yyjson` (`0.13.0`, MIT) 的统一 JSON 层（同步收口 `jquick_json.cpp` 459 LOC、`flutter_subengine`、`sidecar_stock_hooks`、`openpenos_platform`、`miniapp_cli`）与原厂 DAL 符号/守卫页（`PROT_NONE`）层
+- `src/platform/stock_ocr_voice.cpp` (**1,267 LOC**) & `stock_platform.cpp` (**669 LOC**) & `stock_integration_test.cpp` (**355 LOC**)：原厂 OCR/语音 Hook（支持 `OPENFALCON_STOCK_ASR_APP_KEY`/`SECRET` 覆盖）、统一 `DeviceHalHub` 屏幕/握持手势集成与 Phase 5/10 单测
 - `src/platform/sidecar_registry.{h,cpp}` (**97 / 609 LOC**)：统一 Addon/Worker/GPU-runtime 发现（`addons/<id>` 规范布局 + 顶层兼容回退）、`addon.json` 解析与 `StockSidecar` 分级驻留阈值计算
 - `src/platform/{vfs_storage,app_manifest,runtime_capabilities,shell_prefs,edge_gesture}.cpp` (**292 / 201 / 250 / 194 / 163 LOC**)：VFS 沙箱、清单缓存、能力矩阵、Shell 偏好、边缘手势
-- `include/openfalcon/{dom_style_fastpath.h,dirty_region.h}` & `third_party/stb/stb_rect_pack.h`：Phase 7 动画快车道、零依赖脏矩形/局部旋转、分页字形图集（16 槽位 VBO Ring + 圆角安全内区裁剪省略）与 Phase 8 SubEngine `SCM_RIGHTS` / DMA-BUF / fence 零拷贝管线（由 `render_pipeline_test` 覆盖）
+- `include/openfalcon/{dom_style_fastpath.h,dirty_region.h}` & `third_party/{stb/stb_rect_pack.h,yyjson,libunibreak}`：Phase 7 动画快车道、零依赖脏矩形/局部旋转、分页字形图集（16 槽位 VBO Ring + 圆角安全内区裁剪省略）、Phase 8 SubEngine `SCM_RIGHTS` / DMA-BUF / fence 零拷贝管线与 Phase 10 `yyjson`/`libunibreak` 收敛（由 `render_pipeline_test` 848 LOC 覆盖）
 
 ### `openfalcon-hub/` 关键入口
 - `crates/of-agent/src/{switcher.rs,updater.rs,recon.rs,remote.rs,storage.rs,guardrail_prefs.rs,desktop_prefs.rs}`
