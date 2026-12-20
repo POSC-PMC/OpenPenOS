@@ -13,7 +13,7 @@ echo "=== [2/4] Build OpenFalcon Host targets & unit tests ==="
 cmake -S openfalcon -B openfalcon/build/host
 cmake --build openfalcon/build/host --parallel
 
-echo "=== [3/4] Run 7 OpenFalcon Host C++ test suites ==="
+echo "=== [3/4] Run 9 OpenFalcon Host C++ test suites ==="
 for t in \
     ime_engine_test \
     touch_filter_test \
@@ -21,7 +21,9 @@ for t in \
     profile_matrix_test \
     jsfm_bootstrap_test \
     lifecycle_policy_test \
-    display_power_test; do
+    display_power_test \
+    guardrail_rules_test \
+    hal_input_audio_test; do
     echo "--- Running $t ---"
     "./openfalcon/build/host/$t"
 done
@@ -29,4 +31,4 @@ done
 echo "=== [4/4] Run OpenFalcon Hub Rust unit tests ==="
 cargo test --manifest-path openfalcon-hub/Cargo.toml
 
-echo "[PASS] All contract checks, 7 OpenFalcon C++ test suites, and OpenFalcon Hub Rust tests passed."
+echo "[PASS] All contract checks, 9 OpenFalcon C++ test suites, and OpenFalcon Hub Rust tests passed."
