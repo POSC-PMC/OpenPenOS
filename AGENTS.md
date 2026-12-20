@@ -43,7 +43,7 @@
 | **触控偏移 / 去重** | `openfalcon/src/renderer/wl_cairo_window.cpp` (`L1540` `initWaylandEvdevFallback`, `L1661` `drainWaylandEvdevEvents`, `L5296` `exportTouchDiagJson`)；`kms_display.cpp` (`L421` `initTouch`, `L1037` `drainTslibEvents`, `L1118` `drainEvdevEvents`) | `touch_filter_test` · `/touchDiag` · `/touchMode` |
 | **物理按键 / 息屏 / 背光** | `openfalcon/src/hal/hal_input_keys.cpp` · `hal_key_policy.h` · `hal_display_power.cpp`；`openfalcon/src/runtime/power_manager.cpp`；`openfalcon/src/runtime/main.cpp` (`L5264` `device.setBrightness`, `L5781` `device.setBrightnessPercent`) | `openfalcon/docs/device-sleep-prevention.md` · `display_power_test` · `hal_input_audio_test` |
 | **原厂 Sidecar / Hook** | `openfalcon/src/stock_sidecar/stock_sidecar_preload.cpp` · `sidecar_wayland_server.cpp` · `sidecar_virtual_drm_fb.cpp` · `sidecar_stock_hooks.cpp`；`openfalcon/src/runtime/stock_sidecar_coordinator.cpp`；`main.cpp` (`L7261` `/stock-diag`, `L7275` `/sidecar-diag`, `L9779` `hibernateStockSidecar`) | `openfalcon/docs/STOCK_SIDECAR_RE_AND_ADAPTATION.md` · `sidecar_lifecycle_test` · `miniapp_cli sidecar-diag` |
-| **Flutter / mpv 子引擎** | `openfalcon/src/flutter_subengine/main.cpp` (`L986` `initHeadlessEgl`, `L1357` `onGlRequestFbo`, `L1422` `onGlPresent`, `L1469` `onSoftwarePresent`, `L1801` `drainIpc`)；`openfalcon/src/runtime/subengine_host.cpp` (`L59` `start`, `L1209` `pollEvents`)；`openfalcon/src/media/{mpv_addon_runner.cpp,of_mpv_worker.c,gst_pipeline_underlay.cpp}` | `openfalcon/docs/ROCKCHIP_VPU_RGA_RE_AND_ACCEL.md` · `openfalcon-sdk/AGENTS.md` |
+| **Flutter / mpv 子引擎** | `openfalcon/src/flutter_subengine/main.cpp` (DMA-BUF 3 槽位环 + native fence + `GL_EXT_read_format_bgra`/NEON 回退)；`openfalcon/src/runtime/subengine_host.cpp` (`SCM_RIGHTS` FD 传输)；`openfalcon/src/media/{mpv_addon_runner.cpp,of_mpv_worker.c,openfalcon_mpv_bridge.c,gst_pipeline_underlay.cpp}` | `openfalcon/docs/ROCKCHIP_VPU_RGA_RE_AND_ACCEL.md` · `openfalcon-sdk/AGENTS.md` |
 | **JSAPI 新增 / 排障** | `openfalcon/src/jsapi/system_jsapis.cpp` (`L259` `global`, `L1001` `systemInfo`, `L1107` `volume`, `L1589` `wifi`/`bluetooth`, `L1873` `pm`/`$am`, `L2946` `ocr`/`asr`/`ai`, `L5022` Clipboard/IME/Dev)；`jsapi_fs_storage.cpp` (`L44`/`L639`/`L760`)；`jsapi_crypto_zip_sqlite.cpp` (`L43`/`L679`/`L777`)；`jsapi_http_ws.cpp` (`L44`/`L1548`) | [CODE_MAP.md](openfalcon/docs/CODE_MAP.md) 第 2 节 · `/mod-diag` · `/trace` |
 | **跨机型 Profile / OTA** | `openfalcon/profiles/*.json`；`openfalcon/src/platform/device_profile.cpp` (`L127` `applyStockCfgJson`, `L371` `applyDeviceProfileJsonText`, `L789` `exportEffectiveProfileDiagJson`)；`openfalcon-hub/scripts/publish-ota.sh` (`L126–L218`, `L303+`)；`openfalcon-sdk/packages/cli/src/presets.ts` | `profile_matrix_test` · `./scripts/check-contracts.sh` · `miniapp_cli profile-diag` |
 | **构建工具链 / 单测** | `openfalcon/Makefile` · `openfalcon/CMakeLists.txt` (`L55–L205` sysroot/libc, `L308–L328` subengine, `L751–L918` 12 套单测)；`scripts/setup-{r3,x5,x7p}-sdk.sh`；`openfalcon/tools/build-{addon-mpv,compat32,compat-flutter}.sh` | `make check` · `make -C openfalcon check` · `python3 scripts/gen-code-map.py --check` |
@@ -55,7 +55,7 @@
 ### `openfalcon/src/runtime/`、`src/media/`、`src/hal/`（主运行时、护栏、VHAL 与 HAL）
 - `crash_diagnostics.{h,cpp}` (**520 LOC**)：`CrashBreadcrumbs` (`.h:11`) / `CrashSink` (`.cpp:222`)
 - `elf_abi_probe.{h,cpp}` (**627 LOC**)：`HostAbiCaps` (`.h:10`) / `FailedPluginDiag` (`.h:16`) / `getHostAbiCaps()`
-- `subengine_host.{h,cpp}` (**175 / 1,376 LOC**)：`SubEngineCandidate` / `SubEngineHostController` / `subengine_ipc.h` (**302 LOC**，256KB 分片 IPC、`InjectTestOcr`/`SyncStockToggle`)
+- `subengine_host.{h,cpp}` (**177 / 1,502 LOC**)：`SubEngineCandidate` / `SubEngineHostController` / `subengine_ipc.h` (**441 LOC**，256KB 分片 IPC + `SCM_RIGHTS` FD 传输、`DmaBufSetup`/`DmaBufAck`、`InjectTestOcr`/`SyncStockToggle`)
 - `app_plugin_inspector.{h,cpp}` (**60 / 627 LOC**)：单遍 `(workspaceDir, mtime)` 缓存扫描器（64KB 分块滑窗检测，替代 3 处重复全量扫描）
 - `stock_sidecar_coordinator.{h,cpp}` (**158 / 333 LOC**)：`StockSidecar` 生命周期状态机、分级内存驻留与 `openfalcon-sysui` 覆盖免疫协调器（支撑 `/sidecar-diag`）
 - `sidecar_lifecycle_test.cpp` (**272 LOC**)：分级驻留、覆盖免疫、`SidecarRegistry` 与 `AppPluginInspector` 跨块边界单测
@@ -106,7 +106,7 @@
 - `src/platform/stock_ocr_voice.cpp` (**1,267 LOC**) & `stock_platform.cpp` (**669 LOC**) & `stock_integration_test.cpp` (**297 LOC**)：原厂 OCR/语音 Hook（支持 `OPENFALCON_STOCK_ASR_APP_KEY`/`SECRET` 覆盖）、统一 `DeviceHalHub` 屏幕/握持手势集成与 Phase 5 单测
 - `src/platform/sidecar_registry.{h,cpp}` (**97 / 609 LOC**)：统一 Addon/Worker/GPU-runtime 发现（`addons/<id>` 规范布局 + 顶层兼容回退）、`addon.json` 解析与 `StockSidecar` 分级驻留阈值计算
 - `src/platform/{vfs_storage,app_manifest,runtime_capabilities,shell_prefs,edge_gesture}.cpp` (**292 / 201 / 250 / 194 / 163 LOC**)：VFS 沙箱、清单缓存、能力矩阵、Shell 偏好、边缘手势
-- `include/openfalcon/{dom_style_fastpath.h,dirty_region.h}` & `third_party/stb/stb_rect_pack.h`：Phase 7 动画快车道、零依赖脏矩形/局部旋转与分页字形图集（由 `render_pipeline_test` 覆盖）
+- `include/openfalcon/{dom_style_fastpath.h,dirty_region.h}` & `third_party/stb/stb_rect_pack.h`：Phase 7 动画快车道、零依赖脏矩形/局部旋转、分页字形图集（16 槽位 VBO Ring + 圆角安全内区裁剪省略）与 Phase 8 SubEngine `SCM_RIGHTS` / DMA-BUF / fence 零拷贝管线（由 `render_pipeline_test` 覆盖）
 
 ### `openfalcon-hub/` 关键入口
 - `crates/of-agent/src/{switcher.rs,updater.rs,recon.rs,remote.rs,storage.rs,guardrail_prefs.rs,desktop_prefs.rs}`
