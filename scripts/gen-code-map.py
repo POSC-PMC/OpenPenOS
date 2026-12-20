@@ -29,52 +29,55 @@ def read_lines(rel_path):
         return f.readlines()
 
 
-def extract_main_cpp(lines):
+def extract_runtime_host():
+    files = [
+        "src/runtime/main.cpp",
+        "src/runtime/session_manager.cpp",
+        "src/runtime/panel_slide_controller.cpp",
+        "src/runtime/subengine_rpc_router.cpp",
+        "src/runtime/debug_http_server.cpp",
+    ]
     methods = []
     rpcs = []
     http_routes = []
-    in_rpc = False
-    in_http = False
     rpc_seen = set()
     http_seen = set()
 
-    method_rx = re.compile(
-        r"^    (?:static\s+|inline\s+)?(?:void|bool|int|int64_t|size_t|std::\S+|"
-        r"JsSession\s*\*|DomBridge\s*\*|openfalcon::\S+|SubEngineHostController\s*\*)\s+"
-        r"([A-Za-z_]\w*)\s*\("
-    )
+    ool_rx = re.compile(r"\bRuntimeHost::([A-Za-z_]\w*)\s*\(")
     rpc_rx = re.compile(r'\bm\s*==\s*"([a-zA-Z0-9_.-]+)"')
     http_rx = re.compile(r'(?:path|uri)\s*==\s*"(/[^"]+)"|(?:path|uri)\.rfind\("(/[^"]+)"')
 
-    for idx, line in enumerate(lines, 1):
-        if line.startswith("class RuntimeHost {"):
-            methods.append((idx, "class RuntimeHost"))
-        elif line.startswith("int falcon_entry(") or line.startswith("extern \"C\" int falcon_entry("):
-            methods.append((idx, "falcon_entry"))
-            in_rpc = in_http = False
-        elif line.startswith("int main("):
-            methods.append((idx, "main"))
-            in_rpc = in_http = False
-
-        m = method_rx.match(line)
-        if m:
-            name = m.group(1)
-            methods.append((idx, name))
-            in_rpc = (name == "handleSubEngineRpc")
-            in_http = (name == "handleControlCommand")
-        elif in_rpc:
-            rm = rpc_rx.search(line)
-            if rm and rm.group(1) not in rpc_seen:
-                rpc_seen.add(rm.group(1))
-                rpcs.append((idx, rm.group(1)))
-        elif in_http:
-            hm = http_rx.search(line)
-            if hm:
-                route = hm.group(1) or hm.group(2)
-                key = (route, idx // 500)
-                if key not in http_seen:
-                    http_seen.add(key)
-                    http_routes.append((idx, route))
+    for rel in files:
+        lines = read_lines(rel)
+        in_rpc = False
+        in_http = False
+        for idx, line in enumerate(lines, 1):
+            if line.startswith("extern \"C\"") and "falcon_entry(" in line:
+                methods.append((rel, idx, "falcon_entry"))
+                in_rpc = in_http = False
+            elif line.startswith("int main("):
+                methods.append((rel, idx, "main"))
+                in_rpc = in_http = False
+            elif not line.startswith((" ", "\t", "//")):
+                m = ool_rx.search(line)
+                if m and line.rstrip().endswith(("{", ")", ",")):
+                    name = m.group(1)
+                    methods.append((rel, idx, name))
+                    in_rpc = (name == "handleSubEngineRpc")
+                    in_http = (name == "handleControlCommand")
+            elif in_rpc:
+                rm = rpc_rx.search(line)
+                if rm and rm.group(1) not in rpc_seen:
+                    rpc_seen.add(rm.group(1))
+                    rpcs.append((rel, idx, rm.group(1)))
+            elif in_http:
+                hm = http_rx.search(line)
+                if hm:
+                    route = hm.group(1) or hm.group(2)
+                    key = (route, idx // 500)
+                    if key not in http_seen:
+                        http_seen.add(key)
+                        http_routes.append((rel, idx, route))
 
     return methods, rpcs, http_routes
 
@@ -139,38 +142,39 @@ def render_map():
     out.append("> 修改大文件后运行 `python3 scripts/gen-code-map.py` 刷新；使用 `--check` 可校验是否过期。")
     out.append("")
 
-    # 1. main.cpp
+    # 1. RuntimeHost (split across main.cpp + 4 runtime modules in Phase 9)
     main_lines = read_lines("src/runtime/main.cpp")
-    methods, rpcs, http_routes = extract_main_cpp(main_lines)
-    out.append(f"## 1. `src/runtime/main.cpp`（{len(main_lines):,} LOC）")
+    hdr_lines = read_lines("src/runtime/runtime_host.h")
+    methods, rpcs, http_routes = extract_runtime_host()
+    out.append(f"## 1. `RuntimeHost`（`runtime_host.h` {len(hdr_lines):,} LOC · `main.cpp` {len(main_lines):,} LOC）")
     out.append("")
     out.append("### 1.1 `RuntimeHost` 关键方法")
-    out.append("| 行号 | 方法 |")
-    out.append("| ---: | :--- |")
+    out.append("| 文件 | 行号 | 方法 |")
+    out.append("| :--- | ---: | :--- |")
     key_methods = {
-        "class RuntimeHost", "init", "launchApp", "runLoop", "makeSessionHooks",
+        "init", "launchApp", "runLoop", "makeSessionHooks",
         "startAppServiceByKey", "handleSubEngineRpc", "pruneBackgroundSessions",
         "handleControlCommand", "handlePanelPullMove", "tickPanelSlide",
-        "renderOrCaptureScene", "hibernateStockSidecar", "ensureStockSidecar",
+        "renderOrCaptureScene", "hibernateStockSidecar", "ensureStockSidecarAlive",
         "dispatchPackageBridgeEventToSessions", "setShellModeOnMain",
-        "syncPackagesAndNotifyHome", "pollSubEngineAndSidecar", "falcon_entry", "main",
+        "syncPackagesAndNotifyHome", "falcon_entry", "main",
     }
-    for ln, nm in methods:
+    for rel, ln, nm in methods:
         if nm in key_methods:
-            out.append(f"| `L{ln}` | `{nm}` |")
+            out.append(f"| `{rel}` | `L{ln}` | `{nm}` |")
     out.append("")
 
-    out.append(f"### 1.2 调试 HTTP 端点（`handleControlCommand`，共 {len(http_routes)} 处匹配）")
+    out.append(f"### 1.2 调试 HTTP 端点（`src/runtime/debug_http_server.cpp`，共 {len(http_routes)} 处匹配）")
     out.append("| 行号 | 端点 |")
     out.append("| ---: | :--- |")
-    for ln, rt in http_routes:
+    for _, ln, rt in http_routes:
         out.append(f"| `L{ln}` | `{rt}` |")
     out.append("")
 
-    out.append(f"### 1.3 SubEngine RPC 方法（`handleSubEngineRpc`，共 {len(rpcs)} 项）")
+    out.append(f"### 1.3 SubEngine RPC 方法（`src/runtime/subengine_rpc_router.cpp`，共 {len(rpcs)} 项）")
     out.append("| 行号 | RPC 方法 |")
     out.append("| ---: | :--- |")
-    for ln, rpc in rpcs:
+    for _, ln, rpc in rpcs:
         out.append(f"| `L{ln}` | `{rpc}` |")
     out.append("")
 
@@ -179,27 +183,40 @@ def render_map():
     out.append("")
     for rel in [
         "src/jsapi/system_jsapis.cpp",
+        "src/jsapi/jsapi_audio_conn.cpp",
+        "src/jsapi/jsapi_pm_am.cpp",
+        "src/jsapi/jsapi_ai_ocr_asr.cpp",
         "src/jsapi/jsapi_fs_storage.cpp",
         "src/jsapi/jsapi_crypto_zip_sqlite.cpp",
         "src/jsapi/jsapi_http_ws.cpp",
     ]:
         loc, secs = extract_section_headers(rel)
         out.append(f"### `{rel}`（{loc:,} LOC）")
-        out.append("| 行号 | 分段 / 模块 |")
-        out.append("| ---: | :--- |")
-        for ln, title in secs:
-            out.append(f"| `L{ln}` | {title} |")
+        if secs:
+            out.append("| 行号 | 分段 / 模块 |")
+            out.append("| ---: | :--- |")
+            for ln, title in secs:
+                out.append(f"| `L{ln}` | {title} |")
         out.append("")
 
     # 3. Rendering, Layout, DOM, SubEngine, VHAL, PMS
     out.append("## 3. 渲染 / 布局 / DOM / SubEngine / VHAL / PMS 关键锚点")
     out.append("")
     anchor_specs = [
+        ("src/renderer/display_list.cpp", [
+            (None, r"^(?:DisplayRadii4|bool|ImageFitMode|void)\s+(?:normalizeDisplayRadii4|resolveNodeRadii4|roundedContainerNeedsChildClip|resolveNodeImageFitMode|computeImageFitRect|recordDomDisplayList)\("),
+        ]),
         ("src/renderer/wl_cairo_window.cpp", [
-            (None, r"^(?:bool|void|std::string)\s+WlCairoWindow::(?:init|shutdown|initWaylandEvdevFallback|drainWaylandEvdevEvents|initHostVfb|paintNode|paintScene|renderAndPresent|paintPowerMenuOverlay|paintIntentChooserOverlay|paintToastOverlay|paintHeadsUpOverlay|captureViewportPng|exportDisplayDiagJson|exportTouchDiagJson)\("),
+            (None, r"^(?:bool|void|std::string)\s+WlCairoWindow::(?:init|shutdown|initWaylandEvdevFallback|drainWaylandEvdevEvents|initHostVfb|replayDisplayList|paintNode|paintScene|renderAndPresent|captureViewportPng|exportDisplayDiagJson|exportTouchDiagJson)\("),
+        ]),
+        ("src/renderer/window_image_cache.cpp", [
+            (None, r"^(?:void|cairo_surface_t\s*\*|std::vector<\S+>)\s*WlCairoWindow::(?:clearScaledSprites|invalidateCachedImage|trimImageCache|insertImageCacheEntry|drainCompletedImageDecodes|resolveImageSurface|resolveScaledSprite)\("),
+        ]),
+        ("src/renderer/window_overlays.cpp", [
+            (None, r"^(?:void|bool|std::string)\s+WlCairoWindow::(?:showToast|showHeadsUpBanner|openIme|paintPowerMenuOverlay|paintIntentChooserOverlay|paintToastOverlay|paintHeadsUpOverlay|hudOverlaySignature)\("),
         ]),
         ("src/renderer/wl_gles_renderer.cpp", [
-            (None, r"^(?:bool|void|uint32_t|const\s+\S+\s*\*)\s*Gles2Renderer::(?:init|shutdown|uploadCairoSurface|resolveImageTex|resolveTextTex|resolveRichTextTex|resolveGradientTex|resolveCanvasTex|flushBatch|pushClip|popClip|emitSolidRoundedRect|emitRoundedBorder|emitTexturedQuad|paintNodeGl|renderTargetPass|renderAndPresent|captureViewportPng)\("),
+            (None, r"^(?:bool|void|uint32_t|const\s+\S+\s*\*)\s*Gles2Renderer::(?:init|shutdown|uploadCairoSurface|resolveImageTex|resolveTextTex|resolveRichTextTex|resolveGradientTex|resolveCanvasTex|flushBatch|pushClip|popClip|emitSolidRoundedRect|emitRoundedBorder|emitTexturedQuad|replayDisplayList|paintNodeGl|renderTargetPass|renderAndPresent|captureViewportPng)\("),
         ]),
         ("src/renderer/kms_display.cpp", [
             (None, r"^(?:bool|void|int64_t)\s+KmsDisplayBackend::(?:init|initDrm|initFbdev|initTouch|setScreenPower|blitCanvasToTarget|renderAndPresent|drainTslibEvents|drainEvdevEvents|captureRawFramebufferPng|exportDisplayDiagJson)\("),
