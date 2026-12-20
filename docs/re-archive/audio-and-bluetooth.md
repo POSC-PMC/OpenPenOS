@@ -108,4 +108,20 @@ All models below come verbatim from `/usr/configs/youdao_hal_audio_config.json` 
 | `Cherry_V0` | — | `0,0` | `3` | `0,1` | `0`, `5` | `1` | Early Cherry RK3326 |
 | `Exam_V0` | — | `0,0` | `3` | `0,1` | `0`, `3` | `1` | Shared card 0 codec |
 
-*(Speaker hardware volume mapping in `libydhal_devices.so` uses `spk_vol_table` of 101 entries at `.data` `0x398B8` on P5. `youdao-r3-stock.json` (`y11_platform`, RV1106) and `youdao-x7pro-stock.json` (`popcorn_platform`, RK3562 `Y02`) use separate firmware trees not listed in P5's `youdao_hal_audio_config.json`.)*
+*(Speaker hardware volume mapping in `libydhal_devices.so` uses `spk_vol_table` (`_do_volume_set @ 0x127c8`, `.data` `0x398B8` on P5 and file offset `0x41490` on X7P Y02-1) of 101 entries mapping `0..100%` to ALSA `spk_softvol` raw `0..255` (`-46.08 dB .. -0.18 dB`, `0.18 dB/step`). OpenFalcon models this as `volumeCurve: "youdao_spk_table"` (`VolumeCurveKind::YoudaoSpkTable`, applied when `lo == 0 && hi == 255`):)*
+
+```text
+0..9:    0,   3,  12,  21,  30,  39,  48,  57,  66,  75
+10..19: 77,  79,  82,  86,  90,  92,  94,  96,  98, 100
+20..29: 103, 106, 109, 111, 115, 117, 119, 121, 123, 125
+30..39: 128, 131, 134, 136, 140, 142, 144, 146, 148, 150
+40..49: 153, 156, 159, 161, 165, 167, 169, 171, 173, 175
+50..59: 176, 178, 180, 182, 184, 186, 187, 189, 190, 191
+60..69: 193, 195, 197, 199, 201, 203, 204, 205, 206, 207
+70..79: 209, 211, 213, 215, 217, 219, 220, 221, 222, 223
+80..89: 225, 227, 229, 231, 233, 235, 236, 237, 238, 239
+90..99: 241, 243, 245, 247, 249, 251, 252, 253, 254, 255
+100:    255
+```
+
+*(Using linear `0..255` instead of `spk_vol_table` mapped `31%` to raw `79` (`-31.86 dB`, stock `11%`), making playback ~9 dB quieter than stock firmware. `youdao-r3-stock.json` (`y11_platform`, RV1106) and `youdao-x7pro-stock.json` (`popcorn_platform`, RK3562 `Y02`) use separate firmware trees not listed in P5's `youdao_hal_audio_config.json`.)*
