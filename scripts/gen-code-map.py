@@ -231,7 +231,13 @@ def render_map():
             (None, r"^(?:double|std::vector<size_t>|WrappedTextResult)\s+(?:measureCachedTextAdvance|computeUax14BreakOffsets|wrapPlainText)\("),
         ]),
         ("src/dom/dom_bindings.cpp", [
-            (None, r"^(?:JSValue|static\s+JSValue|static\s+bool|void)\s+(?:js_of_set_text|js_of_apply_cached_style|sameLayoutStyle|js_of_apply_style_batch|js_of_video_cmd|DomBridge::attachContext|DomBridge::storeCachedStyle|DomBridge::applyCachedStyle)\("),
+            (None, r"^(?:JSValue|static\s+JSValue|static\s+bool|void)\s+(?:js_of_set_text|js_of_apply_cached_style|sameLayoutStyle|js_of_apply_style_batch|js_of_video_cmd|DomBridge::attachContext|DomBridge::attachModernV2Context|DomBridge::storeCachedStyle|DomBridge::applyCachedStyle)\("),
+        ]),
+        ("src/ui_v2/ui_engine_v2.cpp", [
+            (None, r"^(?:ModernUiEngineV2\s*\*|void|bool|int|uint32_t|int64_t|std::string)\s+ModernUiEngineV2::(?:fromContext|attachContext|shutdown|ensureLayout|recordDisplayList|computeDirtyDamage|tickAnimations|onTouch|dispatchRoute|mountGuardPage|serializeTreeJson|replayDisplayListPureCairo)\("),
+        ]),
+        ("src/ui_v2/ui_v2_cmodule.cpp", [
+            (None, r"^JSModuleDef\s*\*js_init_module_of_ui\("),
         ]),
         ("src/dom/dom_canvas2d.cpp", [
             (None, r"^(?:JSValue|void)\s+(?:execCanvasOp|js_of_canvas_cmd|js_of_canvas_batch|js_of_image_probe|js_of_canvas_get_image_data|js_of_canvas_put_image_data)\("),
