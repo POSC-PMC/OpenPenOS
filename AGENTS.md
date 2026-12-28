@@ -2,7 +2,7 @@
 
 > **用途**：供新启动的 Agent 在 **15 秒内**建立全局心智模型，禁止一上来全盘 `find`/`grep` 或整文件通读万行巨石代码。  
 > **深度复盘与重构规划**：见 [openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md](openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md) 与 Phase 6 后复盘/渲染路线图 [openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md](openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md)。  
-> **自动生成符号与行号速查**：见 [openfalcon/docs/CODE_MAP.md](openfalcon/docs/CODE_MAP.md)（修改大文件后执行 `python3 scripts/gen-code-map.py` 刷新，`--check` 校验过期）。  
+> **自动生成符号与行号速查**：见 [openfalcon/docs/CODE_MAP.md](openfalcon/docs/CODE_MAP.md) 与 [openfalcon-hub/docs/CODE_MAP.md](openfalcon-hub/docs/CODE_MAP.md)（修改大文件后执行 `python3 scripts/gen-code-map.py` 刷新，`--check` 校验过期）。  
 > **子仓速查指南**：[openfalcon/AGENTS.md](openfalcon/AGENTS.md) · [openfalcon-hub/AGENTS.md](openfalcon-hub/AGENTS.md) · [openfalcon-sdk/AGENTS.md](openfalcon-sdk/AGENTS.md)。
 
 ---
@@ -118,9 +118,12 @@
 - `src/platform/{vfs_storage,app_manifest,runtime_capabilities,shell_prefs,edge_gesture}.cpp` (**292 / 201 / 250 / 194 / 163 LOC**)：VFS 沙箱、清单缓存、能力矩阵、Shell 偏好、边缘手势
 - `include/openfalcon/{dom_style_fastpath.h,dirty_region.h}` & `third_party/{stb/stb_rect_pack.h,yyjson,libunibreak}`：Phase 7 动画快车道、零依赖脏矩形/局部旋转、分页字形图集（16 槽位 VBO Ring + 圆角安全内区裁剪省略）、Phase 8 SubEngine `SCM_RIGHTS` / DMA-BUF / fence 零拷贝管线与 Phase 10 `yyjson`/`libunibreak` 收敛（由 `render_pipeline_test` 848 LOC 覆盖）
 
-### `openfalcon-hub/` 关键入口
-- `crates/of-agent/src/{switcher.rs,updater.rs,recon.rs,remote.rs,storage.rs,guardrail_prefs.rs,desktop_prefs.rs}`
-- `scripts/publish-ota.sh`（`L126–L218` 按 flavor 打包，`L303+` 路由表）
+### `openfalcon-hub/` 关键入口（详见 [openfalcon-hub/AGENTS.md](openfalcon-hub/AGENTS.md) 与 [openfalcon-hub/docs/CODE_MAP.md](openfalcon-hub/docs/CODE_MAP.md)）
+- `crates/of-proto/src/{addons,ipc,tunnel,ota,recon,news}.rs`（单源 `KNOWN_ADDON_SPECS` 与协议定义）
+- `crates/of-agent/src/`：`{switcher,drm_cleanup,storage,hub_pkg_locator,remote,tunnel_exec,screenshot,lan,pkg_scanner,desktop_prefs,guardrail_prefs,recon,mem_swap,news,tls_http,watchdog}.rs` 与 `updater/{mod,runtime_ota,hub_self_ota,tests}.rs`
+- `crates/of-ctl/src/{main,client,bundle,cmd_adapt,cmd_remote,cmd_ops}.rs` · `crates/of-relay/src/{main,security,http_api,ws_broker}.rs`
+- `miniapp/src/{pages/index.vue,components/*Tab.vue,styles/hub.less,utils/formatters.ts,version.ts}` · `miniapp/src-stock/app.js` · `miniapp/vite.config.ts`
+- `scripts/publish-ota.sh`（flavor 打包、`addon_defs` 与 27 条路由表）
 
 ---
 

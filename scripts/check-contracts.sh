@@ -218,4 +218,121 @@ if [[ "${FAIL}" -ne 0 ]]; then
     echo "[ERROR] check-contracts.sh failed" >&2
     exit 1
 fi
+python3 - << 'PY' || FAIL=1
+import glob
+import json
+import os
+import re
+import sys
+
+errors = 0
+
+# [6/9] Hub version single-source + src-stock/app.js pure ES5 check
+cargo_txt = open("openfalcon-hub/Cargo.toml", encoding="utf-8").read()
+m_cargo = re.search(r'(?m)^\s*version\s*=\s*"([^"]+)"', cargo_txt)
+cargo_ver = m_cargo.group(1) if m_cargo else ""
+mf_ver = json.load(open("openfalcon-hub/miniapp/manifest.json", encoding="utf-8")).get("version", "")
+pkg_ver = json.load(open("openfalcon-hub/miniapp/package.json", encoding="utf-8")).get("version", "")
+if not cargo_ver or mf_ver != cargo_ver or pkg_ver != cargo_ver:
+    print(
+        f"[FAIL] [6/9] Hub version drift: Cargo.toml={cargo_ver!r}, manifest.json={mf_ver!r}, package.json={pkg_ver!r}",
+        file=sys.stderr,
+    )
+    errors += 1
+else:
+    print(f"[PASS] [6/9] Hub version single-source locked at {cargo_ver}")
+
+stock_js = open("openfalcon-hub/miniapp/src-stock/app.js", encoding="utf-8").read()
+if "__HUB_VERSION__" not in stock_js:
+    print("[FAIL] [6/9] src-stock/app.js must reference __HUB_VERSION__ placeholder", file=sys.stderr)
+    errors += 1
+if re.search(r'"0\.2\.\d+"', stock_js):
+    print("[FAIL] [6/9] src-stock/app.js contains hardcoded 0.2.x version string", file=sys.stderr)
+    errors += 1
+
+# Strip /* ... */ and // ... comments before ES5 syntax scan
+stock_nc = re.sub(r"/\*[\s\S]*?\*/", "", stock_js)
+stock_nc = re.sub(r"(?m)//.*$", "", stock_nc)
+es5_bad = {
+    "let/const": r"(?:^|[;\s{(])(?:let|const)\s+[A-Za-z_$]",
+    "arrow": r"=>",
+    "opt_chain": r"\?\.",
+    "nullish": r"\?\?",
+    "template_lit": r"`",
+}
+for label, rx in es5_bad.items():
+    if re.search(rx, stock_nc):
+        print(f"[FAIL] [6/9] src-stock/app.js contains forbidden ES6+ syntax ({label}) after comment stripping", file=sys.stderr)
+        errors += 1
+
+# [7/9] Addon canonical dir parity between of-proto/src/addons.rs and scripts/publish-ota.sh
+addons_rs = open("openfalcon-hub/crates/of-proto/src/addons.rs", encoding="utf-8").read()
+rs_rel_dirs = re.findall(r'canonical_rel_dir:\s*"([^"]+)"', addons_rs)
+rs_addons = {}
+for rd in rs_rel_dirs:
+    if "/" not in rd or not rd.startswith("addons/"):
+        print(f"[FAIL] [7/9] Invalid canonical_rel_dir in addons.rs: {rd!r}", file=sys.stderr)
+        errors += 1
+    else:
+        rs_addons[rd.split("/", 1)[1]] = rd
+
+ota_sh = open("openfalcon-hub/scripts/publish-ota.sh", encoding="utf-8").read()
+m_ad = re.search(r"addon_defs\s*=\s*\{([\s\S]*?)\n\}", ota_sh)
+ota_addons = {}
+if not m_ad:
+    print("[FAIL] [7/9] Could not locate addon_defs in publish-ota.sh", file=sys.stderr)
+    errors += 1
+else:
+    for am in re.finditer(r'"([^"]+)":\s*\("[^"]*",\s*"[^"]*",\s*"([^"]+)"', m_ad.group(1)):
+        ota_addons[am.group(1)] = am.group(2)
+
+if rs_addons != ota_addons:
+    print(f"[FAIL] [7/9] Addon dir mismatch: addons.rs={rs_addons} != publish-ota.sh={ota_addons}", file=sys.stderr)
+    errors += 1
+else:
+    print(f"[PASS] [7/9] Addon specs ({len(rs_addons)}) match publish-ota.sh canonical addons/<id> layout")
+
+# [8/9] Bridge .so platform stem coverage in miniapp/vite.config.ts (forbid bare `melon`)
+vite_src = open("openfalcon-hub/miniapp/vite.config.ts", encoding="utf-8").read()
+m64 = re.search(r"for\s*\(\s*const\s+sub64\s+of\s*\[([\s\S]*?)\]\s*\)", vite_src)
+m32 = re.search(r"for\s*\(\s*const\s+sub32\s+of\s*\[([\s\S]*?)\]\s*\)", vite_src)
+if not m64 or not m32:
+    print("[FAIL] [8/9] Could not locate sub64/sub32 lists in miniapp/vite.config.ts", file=sys.stderr)
+    errors += 1
+else:
+    sub64 = set(re.findall(r'"([^"]*)"', m64.group(1)))
+    sub32 = set(re.findall(r'"([^"]*)"', m32.group(1)))
+    all_subs = sub64 | sub32
+    if "melon" in all_subs:
+        print("[FAIL] [8/9] Bare 'melon' must NOT be emitted in vite.config.ts (use arm64-melon and arm-melon)", file=sys.stderr)
+        errors += 1
+    if "arm64-melon" not in sub64 or "arm-melon" not in sub32:
+        print("[FAIL] [8/9] vite.config.ts must emit both arm64-melon (sub64) and arm-melon (sub32)", file=sys.stderr)
+        errors += 1
+    stock_profiles = sorted(glob.glob("openfalcon/profiles/youdao-*-stock.json"))
+    for fp in stock_profiles:
+        prof = json.load(open(fp, encoding="utf-8"))
+        plat = prof.get("platformId", "")
+        stem = plat[:-9] if plat.endswith("_platform") else plat
+        if stem == "melon":
+            continue
+        if stem not in all_subs:
+            print(f"[FAIL] [8/9] Profile {os.path.basename(fp)} platform stem '{stem}' missing from vite.config.ts bridge dirs", file=sys.stderr)
+            errors += 1
+    if errors == 0:
+        print(f"[PASS] [8/9] Bridge .so platform dirs cover all {len(stock_profiles)} stock profiles (arm64-melon/arm-melon split)")
+
+if errors:
+    sys.exit(1)
+PY
+
+echo "=== [9/9] CODE_MAP.md freshness (openfalcon & openfalcon-hub) ==="
+if ! python3 scripts/gen-code-map.py --check; then
+    FAIL=1
+fi
+
+if [[ "${FAIL}" -ne 0 ]]; then
+    echo "[ERROR] check-contracts.sh failed" >&2
+    exit 1
+fi
 echo "[PASS] ALL CONTRACT CHECKS PASSED"

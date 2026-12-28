@@ -30,3 +30,6 @@ modules.order
 *.swp
 *~
 .DS_Store
+
+# Local IDA Pro license cache
+/.licenses/
