@@ -3,7 +3,7 @@
 > **用途**：供新启动的 Agent 在 **15 秒内**建立全局心智模型，禁止一上来全盘 `find`/`grep` 或整文件通读万行巨石代码。  
 > **深度复盘与重构规划**：见 [openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md](openfalcon/docs/ARCHITECTURE_REVIEW_AND_ROADMAP.md) 与 Phase 6 后复盘/渲染路线图 [openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md](openfalcon/docs/POST_REFACTOR_REVIEW_AND_RENDER_ROADMAP.md)。  
 > **自动生成符号与行号速查**：见 [openfalcon/docs/CODE_MAP.md](openfalcon/docs/CODE_MAP.md) 与 [openfalcon-hub/docs/CODE_MAP.md](openfalcon-hub/docs/CODE_MAP.md)（修改大文件后执行 `python3 scripts/gen-code-map.py` 刷新，`--check` 校验过期）。  
-> **子仓速查指南**：[openfalcon/AGENTS.md](openfalcon/AGENTS.md) · [openfalcon-hub/AGENTS.md](openfalcon-hub/AGENTS.md) · [openfalcon-sdk/AGENTS.md](openfalcon-sdk/AGENTS.md)。
+> **子仓速查指南**：[openfalcon/AGENTS.md](openfalcon/AGENTS.md) · [openfalcon-hub/AGENTS.md](openfalcon-hub/AGENTS.md) · [openfalcon-sdk/AGENTS.md](openfalcon-sdk/AGENTS.md) · 同级 Demo 指南 [../openfalcon-demos/AGENTS.md](../openfalcon-demos/AGENTS.md)。
 
 ---
 
@@ -15,9 +15,21 @@
 | :--- | :--- | :--- | :--- |
 | `.` | `POSC-PMC/OpenPenOS.git` | 根仓 | Linux 6.1 BSP (`boards/youdao-{x3s,p5}`)、`bootmenu/`、`drivers/`、`rootfs/build-debian-rootfs.sh`、`services/{openpen-aid,openpen-denial}`、`scripts/{check-contracts.sh,check-all.sh}`、`docs/re-archive/` |
 | `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 12 套主机单测 |
-| `openfalcon-hub/` | `POSC-PMC/openfalcon-hub.git` | 否 | Rust 守护/工具 (`crates/{of-agent,of-ctl,of-relay,of-proto}`, ~21.4k LOC)、`bridge/ofbridge.c`、`miniapp/`、`scripts/publish-ota.sh` |
-| `openfalcon-sdk/` | `POSC-PMC/OpenFalcon-SDK.git` | 否 | TS/JS SDK (`packages/{types,sdk,ui,vite-plugin,cli}`, ~18.1k LOC)、`native/`、`flutter/`、`sim-runtime.js` |
-| `piliplus-openfalcon/` | `POSC-PMC/piliplus-openfalcon.git` | 否 | 第三方 Flutter 客户端移植 |
+| `openfalcon-hub/` | `POSC-PMC/openfalcon-hub.git` | 否（`.gitignore` 忽略） | Rust 守护/工具 (`crates/{of-agent,of-ctl,of-relay,of-proto}`, ~21.4k LOC)、`bridge/ofbridge.c`、`miniapp/`、`scripts/publish-ota.sh` |
+| `openfalcon-sdk/` | `POSC-PMC/OpenFalcon-SDK.git` | 否（`.gitignore` 忽略） | TS/JS SDK (`packages/{types,sdk,ui,vite-plugin,cli}`, ~18.1k LOC)、`native/`、`flutter/`、`sim-runtime.js` |
+
+`OpenPenOS/` 内不再嵌套第三方 Demo / 移植应用仓；所有 Demo 统一迁至平级目录 `../openfalcon-demos/`。
+
+### 同级 Demo / 移植应用仓（`../openfalcon-demos/`，与 `OpenPenOS` 平级，零嵌套）
+
+详情、环境变量覆盖与跨仓路径约定见 [../openfalcon-demos/AGENTS.md](../openfalcon-demos/AGENTS.md)：
+
+| 应用目录 | 运行时范式 | Git 分支 / 远端 | 构建入口 | 关键备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| `../openfalcon-demos/mcpe-openfalcon/` | Native Game v2 (`openfalcon_game.h` v2 + Bionic shim) | `main`（无 remote，2 submodule） | `tools/build-amr.sh` | 保留本地 APK 与 `build-of-x64/_deps/nlohmann_json_ext-src`；`glibc_229_compat.cpp` 有适配差异 |
+| `../openfalcon-demos/nbcraft-openfalcon/` | Native Game v1 (OpenGL 1.1 shim) | `openfalcon-port`（`nbcraft-org/nbcraft.git`，4 submodule） | `platforms/openfalcon/build-amr.sh` | vendored 头文件/垫片为较早 v1 副本，与 `openfalcon/` 存在版本漂移 |
+| `../openfalcon-demos/piliplus-openfalcon/` | Flutter 3.47.5 + `media-mpv-v1` | `openfalcon`（`POSC-PMC/piliplus-openfalcon.git`） | `tools/build-openfalcon-amr.sh` | 引用 `../../OpenPenOS/openfalcon-sdk/flutter/packages/*` 与 `build/.dl/flutter-sdk-3.47.5` |
+| `../openfalcon-demos/mydouyin-openfalcon/` | Vue 2 Strip-UI + 纯 Go 托管守护进程 | `main`（无 remote） | `tools/build-amr.sh` | 上游 Go 源码隔离在 `.upstream/`（防 `make clean` 误删） |
 
 ---
 

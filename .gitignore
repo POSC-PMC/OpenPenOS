@@ -33,3 +33,7 @@ modules.order
 
 # Local IDA Pro license cache
 /.licenses/
+
+# Independent sibling repositories checked out inside OpenPenOS workspace
+/openfalcon-hub/
+/openfalcon-sdk/
