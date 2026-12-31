@@ -14,9 +14,9 @@
 | 目录 | 独立 Git | `.gitmodules` 追踪 | 核心职责 |
 | :--- | :--- | :--- | :--- |
 | `.` | `POSC-PMC/OpenPenOS.git` | 根仓 | Linux 6.1 BSP (`boards/youdao-{x3s,p5}`)、`bootmenu/`、`drivers/`、`rootfs/build-debian-rootfs.sh`、`services/{openpen-aid,openpen-denial}`、`scripts/{check-contracts.sh,check-all.sh}`、`docs/re-archive/` |
-| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 12 套主机单测 |
+| `openfalcon/` | `POSC-PMC/OpenFalcon.git` | **是** | 主运行时 C/C++、`libof_stock_sidecar.so`、内置 `apps/`、`profiles/*.json`、子引擎与 15 套主机单测 |
 | `openfalcon-hub/` | `POSC-PMC/openfalcon-hub.git` | 否（`.gitignore` 忽略） | Rust 守护/工具 (`crates/{of-agent,of-ctl,of-relay,of-proto}`, ~21.4k LOC)、`bridge/ofbridge.c`、`miniapp/`、`scripts/publish-ota.sh` |
-| `openfalcon-sdk/` | `POSC-PMC/OpenFalcon-SDK.git` | 否（`.gitignore` 忽略） | TS/JS SDK (`packages/{types,sdk,ui,vite-plugin,cli}`, ~18.1k LOC)、`native/`、`flutter/`、`sim-runtime.js` |
+| `openfalcon-sdk/` | `POSC-PMC/OpenFalcon-SDK.git` | 否（`.gitignore` 忽略） | TS/JS SDK (`packages/{types,sdk,ui,ui-core,solid,solid-ui,vue,vue-ui,vite-plugin,cli}`)、`native/`、`flutter/`、`sim-runtime.js` |
 
 `OpenPenOS/` 内不再嵌套第三方 Demo / 移植应用仓；所有 Demo 统一迁至平级目录 `../openfalcon-demos/`。
 
@@ -56,6 +56,8 @@
 | **物理按键 / 息屏 / 背光** | `openfalcon/src/hal/hal_input_keys.cpp` · `hal_key_policy.h` · `hal_display_power.cpp`；`openfalcon/src/runtime/power_manager.cpp`；`openfalcon/src/runtime/subengine_rpc_router.cpp` (`L183` `device.setBrightness`, `L700` `device.setBrightnessPercent`) | `openfalcon/docs/device-sleep-prevention.md` · `display_power_test` · `hal_input_audio_test` |
 | **原厂 Sidecar / Hook** | `openfalcon/src/stock_sidecar/stock_sidecar_preload.cpp` · `sidecar_wayland_server.cpp` · `sidecar_virtual_drm_fb.cpp` · `sidecar_stock_hooks.cpp`；`openfalcon/src/runtime/stock_sidecar_coordinator.cpp`；`debug_http_server.cpp` (`L204` `/stock-diag`, `L218` `/sidecar-diag`)；`session_manager.cpp` (`L4338` `hibernateStockSidecar`) | `openfalcon/docs/STOCK_SIDECAR_RE_AND_ADAPTATION.md` · `sidecar_lifecycle_test` · `miniapp_cli sidecar-diag` |
 | **Flutter / mpv 子引擎** | `openfalcon/src/flutter_subengine/main.cpp` (DMA-BUF 4 槽位环 + `EGL_KHR_fence_sync` + `GL_EXT_read_format_bgra`/NEON 回退)；`openfalcon/src/runtime/subengine_host.cpp` (`SCM_RIGHTS` FD 传输)；`openfalcon/src/media/{mpv_addon_runner.cpp,of_mpv_worker.c,openfalcon_mpv_bridge.c,gst_pipeline_underlay.cpp}` | `openfalcon/docs/ROCKCHIP_VPU_RGA_RE_AND_ACCEL.md` · `openfalcon-sdk/AGENTS.md` |
+| **UI v2 (`of-ui-v2`) / Yoga** | `openfalcon/src/ui_v2/{ui_engine_v2.cpp,ui_v2_cmodule.cpp,ui_v2_bootstrap.h}` · `openfalcon/include/openfalcon/ui_engine_v2.h` | `ui_engine_v2_test` · `openfalcon-sdk/docs/ui/ui-v2-engine.md` |
+| **VPN / 代理 / `of_daemon`** | `openfalcon/src/runtime/vpn_proxy.cpp` · `openfalcon/src/jsapi/system_jsapis.cpp` (`js_openfalcon_startDaemon`) | `vpn_proxy_test` · `openfalcon-sdk/docs/api/vpn-and-proxy.md` |
 | **JSAPI 新增 / 排障** | `openfalcon/src/jsapi/system_jsapis.cpp` (`L282` `global`, `L1024` `systemInfo`, `L3221` Clipboard/IME/Dev)；`jsapi_audio_conn.cpp` (`L55`/`L537`)；`jsapi_pm_am.cpp` (`L54`)；`jsapi_ai_ocr_asr.cpp` (`L55`)；`jsapi_fs_storage.cpp` (`L44`/`L639`/`L760`)；`jsapi_crypto_zip_sqlite.cpp` (`L43`/`L679`/`L777`)；`jsapi_http_ws.cpp` (`L44`/`L1548`) | [CODE_MAP.md](openfalcon/docs/CODE_MAP.md) 第 2 节 · `/mod-diag` · `/trace` |
 | **跨机型 Profile / OTA** | `openfalcon/profiles/*.json`；`openfalcon/src/platform/device_profile.cpp` (`L127` `applyStockCfgJson`, `L371` `applyDeviceProfileJsonText`, `L789` `exportEffectiveProfileDiagJson`)；`openfalcon-hub/scripts/publish-ota.sh` (`L126–L218`, `L303+`)；`openfalcon-sdk/packages/cli/src/presets.ts`（10 机型自动契约门禁） | `profile_matrix_test` · `./scripts/check-contracts.sh` · `miniapp_cli profile-diag` |
 | **构建工具链 / 单测** | `openfalcon/Makefile` · `openfalcon/CMakeLists.txt`（主机单测静态库 `of_test_{platform,guardrail,hal}_core`）· `openfalcon/CMakePresets.json` · `openfalcon/cmake/toolchains/*.cmake` · `openfalcon/tools/lib/elf_closure_check.py` | `make check` · `make -C openfalcon check` · `python3 scripts/gen-code-map.py --check` |
@@ -79,6 +81,8 @@
 - `vhal.cpp` (**1,959 LOC**) + `vhal_internal.h` (**23 LOC**) + `vhal_elf_patcher.cpp` (**189 LOC**，复用共享 `elf_got_patcher.{h,cpp}`，`PT_LOAD` 调用方归属与 `PT_GNU_RELRO` 恢复)
 - `src/hal/`：`device_hal.cpp` (**467 LOC**，`HalWindowBridge` 解耦渲染器，统一 grip-hand 回调)、`hal_display_power.cpp` (**599 LOC**)、`hal_audio_route.cpp` (**785 LOC**，进程内 `AlsaDyn` + 有界非 Shell 探测)、`hal_connectivity.cpp` (**869 LOC**，`AF_BLUETOOTH` ioctl / `SIOCGIFADDR` / `wpa_supplicant` UNIX socket、可 join 异步扫描队列与 Buildroot DHCP 回退)、`hal_input_keys.cpp` (**301 LOC**)、`hal_key_policy.h` (**181 LOC**)、`display_power_test.cpp`、`hal_input_audio_test.cpp` (**225 LOC**)
 - `guardrail_rules_test.cpp` (**255 LOC**)：三端规则对齐、多会话隔离与 VHAL PC 归属单测
+- `vpn_proxy.cpp` (**846 LOC**) + `vpn_proxy_test.cpp` (**179 LOC**)：`VpnProxyManager`、单请求代理路由与受保护 VPN daemon 保活
+- `native_game_sdk_test.cpp` (**355 LOC**)：Native Game SDK v2（8 槽位触控、4 槽位 DMA-BUF fence、`safeArea`）单测
 - **`RuntimeHost`（Phase 9 已拆为 6 模块，`visibility("hidden")`）**：
   - `runtime_host.h` (**598 LOC**)：类声明、7 个嵌套结构体、模板 `withSessionLooperScope` 与共享状态
   - `main.cpp` (**2,159 LOC**，原 10,215 LOC)：`init` (`L8`)、`runLoop` (`L939`)、`falcon_entry` (`L1982`)、`main` (`L2156`)、Looper/AID/媒体回调排空
@@ -86,6 +90,13 @@
   - `debug_http_server.cpp` (**1,752 LOC**)：`handleControlCommand` (`L105`，39 路由：`/profile-diag` `L200`、`/stock-diag` `L204`、`/sidecar-diag` `L218`、`/displayDiag` `L922`、`/touchDiag` `L931`、`/ime-diag` `L1574`)、`serializeDomTreeJson`
   - `subengine_rpc_router.cpp` (**889 LOC**)：`handleSubEngineRpc` (`L134`，43 RPC)、`buildUnifiedSystemSnapshotJson`、触控档位路由
   - `panel_slide_controller.cpp` (**862 LOC**)：`setShellModeOnMain` (`L296`)、`handlePanelPullMove` (`L517`)、`tickPanelSlide` (`L671`)、`renderOrCaptureScene` (`L689`)、IME OCR/LocalSend 同步
+
+### `openfalcon/src/ui_v2/`（`ModernUiEngineV2` / `of-ui-v2`）
+- `include/openfalcon/ui_engine_v2.h` (**582 LOC**)：引擎公共契约与节点/过渡类型
+- `ui_engine_v2.cpp` (**3,017 LOC**)：Meta Yoga 标准 Web Flex、60fps 原生过渡、`VirtualList` 与 `Portal`/`Modal` 返回栈
+- `ui_v2_cmodule.cpp` (**679 LOC**)：`of:ui` CModule 绑定
+- `ui_v2_bootstrap.h` (**850 LOC**)：纯净 ES2020 非 DOM Web 全局引导
+- `ui_engine_v2_test.cpp` (**1,691 LOC**)：UI v2 布局/回收/脏区/事件与过渡单测
 
 ### `openfalcon/src/jsapi/`（系统 JSAPI，Phase 9 已拆为 7 模块）
 - `jsapi_internal.h` (**125 LOC**)：`JsApiHostContext` 与跨模块共享辅助声明
@@ -168,14 +179,14 @@
 ## 7. 本地构建、诊断与统一回归门禁
 
 ```bash
-# 一键全量门禁（契约校验 + OpenFalcon Host 12 套 C++ 单测 + openfalcon-hub Rust 单测）
+# 一键全量门禁（契约校验 + OpenFalcon Host 15 套 C++ 单测 + openfalcon-hub Rust 单测）
 make check                    # 等价于 ./scripts/check-all.sh
 
 # 校验 / 刷新自动生成的符号行号速查表（修改大文件后执行）
 python3 scripts/gen-code-map.py --check
 python3 scripts/gen-code-map.py
 
-# 仅跑 OpenFalcon Host 单测（12 套）
+# 仅跑 OpenFalcon Host 单测（15 套）
 make -C openfalcon check
 
 # 仅跑静态契约门禁（双仓共享文件、Board Profile 符号链接、12 份 JSON 与 OTA 路由校验）
