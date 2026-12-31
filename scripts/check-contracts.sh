@@ -326,10 +326,108 @@ if errors:
     sys.exit(1)
 PY
 
-echo "=== [9/9] CODE_MAP.md freshness (openfalcon & openfalcon-hub) ==="
+echo "=== [9/10] CODE_MAP.md freshness (openfalcon & openfalcon-hub) ==="
 if ! python3 scripts/gen-code-map.py --check; then
     FAIL=1
 fi
+
+echo "=== [10/10] Flutter ABI lock, Dart<->C++ RPC parity & Capability parity ==="
+python3 - << 'PY' || FAIL=1
+import os
+import re
+import sys
+
+errors = 0
+
+def read_txt(p):
+    with open(p, "r", encoding="utf-8") as f:
+        return f.read()
+
+# 1. Flutter v1 ABI lock parity across build-compat-flutter.sh, build-flutter-amr.sh, types/src/index.ts, addons.rs
+compat_sh = read_txt("openfalcon/tools/build-compat-flutter.sh")
+amr_sh = read_txt("openfalcon/tools/build-flutter-amr.sh")
+ts_types = read_txt("openfalcon-sdk/packages/types/src/index.ts")
+addons_rs = read_txt("openfalcon-hub/crates/of-proto/src/addons.rs")
+
+def grab(pattern, text, label):
+    m = re.search(pattern, text)
+    if not m:
+        print(f"[FAIL] [10/10] Could not extract {label}", file=sys.stderr)
+        return None
+    return m.group(1)
+
+abi_sources = {
+    "flutterVersion": {
+        "build-compat-flutter.sh": grab(r'FLUTTER_VER="([^"]+)"', compat_sh, "compat FLUTTER_VER"),
+        "build-flutter-amr.sh": grab(r'FLUTTER_VER="([^"]+)"', amr_sh, "amr FLUTTER_VER"),
+        "types/src/index.ts": grab(r'flutterVersion:\s*"([^"]+)"', ts_types, "ts flutterVersion"),
+        "addons.rs": grab(r'target_abi:\s*"aarch64-gnu-flutter-([^"]+)"', addons_rs, "addons.rs flutter version"),
+    },
+    "engineRevision": {
+        "build-compat-flutter.sh": grab(r'ENGINE_REV="([^"]+)"', compat_sh, "compat ENGINE_REV"),
+        "build-flutter-amr.sh": grab(r'ENGINE_REV="([^"]+)"', amr_sh, "amr ENGINE_REV"),
+        "types/src/index.ts": grab(r'engineRevision:\s*"([^"]+)"', ts_types, "ts engineRevision"),
+    },
+    "frameworkRevision": {
+        "build-compat-flutter.sh": grab(r'FRAMEWORK_REV="([^"]+)"', compat_sh, "compat FRAMEWORK_REV"),
+        "build-flutter-amr.sh": grab(r'FRAMEWORK_REV="([^"]+)"', amr_sh, "amr FRAMEWORK_REV"),
+        "types/src/index.ts": grab(r'frameworkRevision:\s*"([^"]+)"', ts_types, "ts frameworkRevision"),
+    },
+    "vmSnapshotHash": {
+        "build-compat-flutter.sh": grab(r'VM_SNAPSHOT_HASH="([^"]+)"', compat_sh, "compat VM_SNAPSHOT_HASH"),
+        "types/src/index.ts": grab(r'vmSnapshotHash:\s*"([^"]+)"', ts_types, "ts vmSnapshotHash"),
+    },
+}
+
+for field, vals in abi_sources.items():
+    uniq = set(vals.values())
+    if None in uniq or len(uniq) != 1:
+        print(f"[FAIL] [10/10] Flutter ABI drift in {field}: {vals}", file=sys.stderr)
+        errors += 1
+
+# 2. Dart openfalcon_flutter <-> C++ subengine_rpc_router.cpp (+ flutter_subengine local bridge) RPC parity
+dart_sdk = read_txt("openfalcon-sdk/flutter/packages/openfalcon_flutter/lib/openfalcon_flutter.dart")
+rpc_cpp = read_txt("openfalcon/src/runtime/subengine_rpc_router.cpp")
+sub_cpp = read_txt("openfalcon/src/flutter_subengine/main.cpp")
+
+dart_rpcs = set(re.findall(r"_channel\.invokeMethod(?:<[^>]+>)?\(\s*'([a-zA-Z0-9_.-]+)'", dart_sdk))
+cpp_rpcs = set(re.findall(r'\bm\s*==\s*"([a-zA-Z0-9_.-]+)"', rpc_cpp))
+local_bridge_expected = {"window.setImmersiveMode", "input.setTouchProfile"}
+local_bridge_actual = set(re.findall(r'method\s*==\s*"([a-zA-Z0-9_.-]+)"', sub_cpp)) & local_bridge_expected
+if local_bridge_actual != local_bridge_expected:
+    print(f"[FAIL] [10/10] flutter_subengine missing local bridge methods: {sorted(local_bridge_expected - local_bridge_actual)}", file=sys.stderr)
+    errors += 1
+
+legacy_aliases = {"shell.setMode", "power.setWakeLock", "power.getWakeLock"}
+all_cpp_rpcs = cpp_rpcs | local_bridge_actual
+dart_unknown = sorted(dart_rpcs - all_cpp_rpcs)
+cpp_unwrapped = sorted((cpp_rpcs - legacy_aliases) - dart_rpcs)
+if dart_unknown:
+    print(f"[FAIL] [10/10] Dart invokes unknown RPC(s) missing in C++: {dart_unknown}", file=sys.stderr)
+    errors += 1
+if cpp_unwrapped:
+    print(f"[FAIL] [10/10] C++ subengine_rpc_router RPC(s) missing Dart wrapper: {cpp_unwrapped}", file=sys.stderr)
+    errors += 1
+
+# 3. C++ listRuntimeCapabilities kKnownCaps[] <-> TypeScript KnownCapability parity
+caps_cpp = read_txt("openfalcon/src/platform/runtime_capabilities.cpp")
+m_cpp_caps = re.search(r"kKnownCaps\[\]\s*=\s*\{([\s\S]*?)\};", caps_cpp)
+m_ts_caps = re.search(r"export type KnownCapability\s*=([\s\S]*?);", ts_types)
+if not m_cpp_caps or not m_ts_caps:
+    print("[FAIL] [10/10] Could not locate kKnownCaps[] or KnownCapability", file=sys.stderr)
+    errors += 1
+else:
+    cpp_caps = set(re.findall(r'"([^"]+)"', m_cpp_caps.group(1)))
+    ts_caps = set(re.findall(r'"([^"]+)"', m_ts_caps.group(1)))
+    missing_in_ts = sorted(cpp_caps - ts_caps)
+    if missing_in_ts:
+        print(f"[FAIL] [10/10] Capabilities in runtime_capabilities.cpp missing from KnownCapability: {missing_in_ts}", file=sys.stderr)
+        errors += 1
+
+if errors:
+    sys.exit(1)
+print(f"[PASS] [10/10] Flutter ABI locked at {abi_sources['flutterVersion']['types/src/index.ts']} ({abi_sources['engineRevision']['types/src/index.ts']}), {len(dart_rpcs)} RPCs in parity, {len(cpp_caps)} capabilities in parity")
+PY
 
 if [[ "${FAIL}" -ne 0 ]]; then
     echo "[ERROR] check-contracts.sh failed" >&2
